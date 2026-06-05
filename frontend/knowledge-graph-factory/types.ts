@@ -20,6 +20,28 @@ export interface EventsResponse {
   events: EventEnvelope[];
 }
 
+// ─── SAG Context Visibility Profiles (Stage 6) ──────────────────────────
+// A Profile is a named policy that defines:
+//   - which context fields are exposed to the agent (visible_fields)
+//   - which command types the agent may request while this profile is
+//     active (allowed_command_types — enforced by Stage 8)
+// The active profile travels with every event envelope so the agent
+// knows what category of context it is currently seeing.
+export interface ProfileInfo {
+  name: string;
+  description: string;
+}
+
+export interface ProfilesResponse {
+  active_profile: string;
+  available_profiles: ProfileInfo[];
+}
+
+export interface ProfileActivateResponse {
+  active_profile: string;
+  previous: string;
+}
+
 
 export interface ApiNode {
   id: string;

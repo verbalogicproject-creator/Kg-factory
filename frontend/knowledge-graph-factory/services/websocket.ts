@@ -24,6 +24,11 @@ export type LegacyServerMessage =
       type: 'database_updated';
       changes: unknown[];
       reload_required: boolean;
+    }
+  | {
+      type: 'profile_changed';
+      active_profile: string;
+      previous: string;
     };
 
 export type WebSocketMessage = LegacyServerMessage | EventEnvelope;

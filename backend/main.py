@@ -27,6 +27,7 @@ from collaboration import CollaborationManager
 import kg_intelligence as intelligence
 import provider_router
 import rag_studio
+import sag_profiles
 from auth import verify_agent_key
 
 # Load environment variables
@@ -108,6 +109,10 @@ class ChatMessage(BaseModel):
 
 class MarkMessagesReadRequest(BaseModel):
     message_ids: List[int]
+
+
+class ProfileActivateRequest(BaseModel):
+    profile_name: str
 
 
 class CommandRequest(BaseModel):
@@ -987,6 +992,48 @@ async def mark_messages_read(
         return {"marked_read": len(request.message_ids)}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/profiles")
+async def list_profiles():
+    """List available Context Visibility Profiles and the currently
+    active one. Frontend uses this to populate the profile selector
+    dropdown in the Layout header."""
+    return {
+        "active_profile": sag_profiles.get_active_profile(),
+        "available_profiles": sag_profiles.list_profiles(),
+    }
+
+
+@app.post("/api/profile/activate")
+async def activate_profile(request: ProfileActivateRequest):
+    """Switch the active Context Visibility Profile. Emits a
+    `profile_changed` envelope so connected clients can sync their
+    local state (and so the event log records the moment of switch)."""
+    if not sag_profiles.has_profile(request.profile_name):
+        raise HTTPException(
+            status_code=404,
+            detail=f"unknown profile: {request.profile_name!r}",
+        )
+    previous = sag_profiles.get_active_profile()
+    sag_profiles.set_active_profile(request.profile_name)
+
+    envelope = collab._emit_event(
+        "profile_changed",
+        {
+            "previous": previous,
+            "active_profile": request.profile_name,
+            "available_profiles": sag_profiles.list_profiles(),
+        },
+        active_profile=request.profile_name,
+    )
+    await collab.broadcast_message({
+        "type": "profile_changed",
+        "active_profile": request.profile_name,
+        "previous": previous,
+    })
+    await collab.broadcast_message(envelope)
+    return {"active_profile": request.profile_name, "previous": previous}
 
 
 @app.get("/api/events")
@@ -1949,12 +1996,15 @@ async def startup_event():
         intelligence.ensure_intelligence_tables()
         rag_studio.ensure_tables()
         collab._ensure_sag_tables()
+        sag_profiles.load_profiles(BACKEND_DIR / "sag_profiles.yaml")
         stats = db.get_stats()
         print(f"Nodes: {stats['nodes']['total']}")
         print(f"Edges: {stats['edges']['total']}")
         print("Graph intelligence tables: ready")
         print("RAG Studio tables: ready")
         print("SAG schema (events, agent_registry, audit_log): ready")
+        print(f"SAG profiles loaded: {[p['name'] for p in sag_profiles.list_profiles()]}")
+        print(f"Active profile: {sag_profiles.get_active_profile()}")
         print("Backend ready!")
     except Exception as e:
         print(f"Warning: Could not load stats: {e}")

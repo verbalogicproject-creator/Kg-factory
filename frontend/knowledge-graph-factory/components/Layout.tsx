@@ -9,6 +9,7 @@ import type {
   DetailItem,
   GapReport,
   KgDatabasesResponse,
+  ProfileInfo,
   RagGenerationProviderStatus,
   RagNlCommandPreview,
   RagPipelineRun,
@@ -21,6 +22,7 @@ import type {
   RagTemplate,
 } from '../types';
 import {
+  activateProfile,
   addRagSource,
   activateKgDatabase,
   activateRagProject,
@@ -31,6 +33,7 @@ import {
   createRagProject,
   fetchAiProposals,
   fetchKgDatabases,
+  fetchProfiles,
   fetchRagGenerationProviders,
   fetchRagPipelineRun,
   fetchRagPipelineRunLogs,
@@ -120,6 +123,11 @@ const Layout: React.FC = () => {
     selected_nodes: [],
     view_mode: 'graph',
   });
+  // Stage 6: SAG Context Visibility Profiles. The active profile shapes
+  // what context fields the agent receives via envelope filtering, and
+  // (Stage 8) what command types it may propose.
+  const [activeProfile, setActiveProfile] = useState<string>('default');
+  const [availableProfiles, setAvailableProfiles] = useState<ProfileInfo[]>([]);
 
   const pendingCount = useMemo(
     () => proposals.filter((proposal) => proposal.status === 'pending').length,
@@ -190,6 +198,16 @@ const Layout: React.FC = () => {
   useEffect(() => {
     refreshRagStudio().catch((error) => console.error('Failed to load RAG Studio', error));
   }, [refreshRagStudio]);
+
+  // Stage 6: load available Context Visibility Profiles on mount.
+  useEffect(() => {
+    fetchProfiles()
+      .then((response) => {
+        setActiveProfile(response.active_profile);
+        setAvailableProfiles(response.available_profiles);
+      })
+      .catch((error) => console.error('Failed to load SAG profiles:', error));
+  }, []);
 
   useEffect(() => {
     const activeRun = pipelineRuns.find((run) => run.status === 'queued' || run.status === 'running');
@@ -405,6 +423,46 @@ const Layout: React.FC = () => {
           <small>{statusText}</small>
         </div>
         <div className="kg-top-actions">
+          {/* Stage 6: SAG Context Visibility Profile selector. */}
+          <label
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px' }}
+            title={
+              availableProfiles.find((p) => p.name === activeProfile)?.description ??
+              'Active context visibility profile'
+            }
+          >
+            <span style={{ opacity: 0.7 }}>Profile</span>
+            <select
+              value={activeProfile}
+              onChange={async (e) => {
+                const next = e.target.value;
+                try {
+                  const resp = await activateProfile(next);
+                  setActiveProfile(resp.active_profile);
+                  setStatusText(`Profile: ${resp.active_profile} (was ${resp.previous})`);
+                } catch (err) {
+                  console.error('Failed to activate profile:', err);
+                }
+              }}
+              style={{
+                background: '#1f2937',
+                color: '#fff',
+                border: '1px solid #374151',
+                padding: '4px 8px',
+                borderRadius: '4px',
+              }}
+            >
+              {availableProfiles.map((profile) => (
+                <option
+                  key={profile.name}
+                  value={profile.name}
+                  title={profile.description}
+                >
+                  {profile.name}
+                </option>
+              ))}
+            </select>
+          </label>
           <button
             type="button"
             onClick={() => {

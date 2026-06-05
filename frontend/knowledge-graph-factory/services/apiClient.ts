@@ -7,6 +7,8 @@ import type {
   AppContext,
   EventsResponse,
   GapReport,
+  ProfileActivateResponse,
+  ProfilesResponse,
   RagResult,
   AiProposal,
   KgDatabasesResponse,
@@ -86,6 +88,24 @@ export const fetchEvents = async (
     params: { since_sequence: sinceSequence, limit },
     headers: agentKey ? { 'X-Agent-Key': agentKey } : undefined,
   });
+  return response.data;
+};
+
+// Stage 6: Context Visibility Profiles. fetchProfiles returns the
+// available profile list + the currently-active one; activateProfile
+// switches and emits a profile_changed envelope.
+export const fetchProfiles = async (): Promise<ProfilesResponse> => {
+  const response = await apiClient.get<ProfilesResponse>('/profiles');
+  return response.data;
+};
+
+export const activateProfile = async (
+  profileName: string,
+): Promise<ProfileActivateResponse> => {
+  const response = await apiClient.post<ProfileActivateResponse>(
+    '/profile/activate',
+    { profile_name: profileName },
+  );
   return response.data;
 };
 

@@ -490,7 +490,25 @@ class CollaborationManager:
 
         The returned dict IS the envelope frame that should be broadcast
         and returned from /api/events catch-up calls.
+
+        Stage 6: if a Context Visibility Profile is active, the payload
+        is filtered BEFORE storage and broadcast. The stored row is the
+        filtered (agent-visible) view — this matches replay semantics
+        ("what the agent saw at moment T"). For forensic completeness
+        of mutations and chat, Stage 8's audit_log captures full
+        pre-filter requests separately.
         """
+        # Resolve active_profile + apply visibility filter (Stage 6).
+        try:
+            import sag_profiles
+            if active_profile is None:
+                active_profile = sag_profiles.get_active_profile()
+            payload = sag_profiles.filter_payload(active_profile, event_type, payload)
+        except Exception:
+            # Profiles not yet loaded (early startup, tests without
+            # profile init) — emit unfiltered with active_profile=None.
+            active_profile = active_profile
+
         event_id = str(uuid.uuid4())
         timestamp = datetime.now().isoformat()
 

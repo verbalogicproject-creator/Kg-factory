@@ -1,0 +1,61 @@
+# SAG Context Visibility Profiles
+#
+# Each profile defines:
+#   - visible_fields: allowlist of collaboration_context field names that
+#                     flow through to the agent in `context_updated`
+#                     envelope payloads. "*" means all fields visible.
+#   - allowed_command_types: allowlist of command_type values the agent
+#                            may REQUEST while this profile is active.
+#                            "*" means all command types allowed. Used by
+#                            Stage 8's command-review flow; intersected
+#                            with the agent's per-tier allowlist.
+#   - description: human-readable summary for the UI selector.
+#
+# The "default" profile is mandatory — the loader raises at startup if
+# it is missing. Switching profile emits a `profile_changed` envelope.
+
+profiles:
+  default:
+    description: "Full visibility, propose-only mutations (no deletes)."
+    visible_fields: "*"
+    allowed_command_types:
+      - add_node
+      - add_edge
+      - update_node
+      - update_edge
+
+  schema_focus:
+    description: "Agent sees schema/structure only; no navigation telemetry."
+    visible_fields:
+      - active_node
+      - selected_nodes
+      - active_db
+      - schema_type
+      - user_message
+    allowed_command_types:
+      - add_edge
+      - update_node
+
+  chat_only:
+    description: "Agent sees only chat messages — no graph state, no mutations."
+    visible_fields:
+      - user_message
+    allowed_command_types: []
+
+  minimal:
+    description: "Pure observation: active node + chat, no mutations."
+    visible_fields:
+      - active_node
+      - user_message
+    allowed_command_types: []
+
+  full_telemetry:
+    description: "Everything visible, every mutation type permitted. Debug/replay use."
+    visible_fields: "*"
+    allowed_command_types:
+      - add_node
+      - add_edge
+      - update_node
+      - update_edge
+      - delete_node
+      - delete_edge
