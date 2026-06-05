@@ -52,3 +52,15 @@ logs/
 backend/admin_keys.txt
 backend/.sag-bootstrap-key
 backend/.sag-*
+
+# KG databases are runtime state (mutated by the backend), seeded
+# from the user's environment. Tracking them in git produced a
+# real incident: `git checkout backend/master-kg.db` to "clean up
+# a dirty file" silently rolled back live schema migrations. Never
+# again. The baseline DB file lives in the worktree on disk so
+# tests can seed from it; we just don't version its contents.
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+!Thumbs.db
