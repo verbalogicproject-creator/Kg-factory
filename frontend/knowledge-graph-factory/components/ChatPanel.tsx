@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { SendIcon, BotIcon, UserIcon } from './Icons';
 import { sendMessage, fetchMessages, suggestEdges, analyzeRelationships, createEdge } from '../services/apiClient';
-import { connectWebSocket } from '../services/websocket';
+import { connectWebSocket, isEventEnvelope } from '../services/websocket';
 import type { ApiMessage, AppContext } from '../types';
 import type { WebSocketMessage } from '../services/websocket';
 import type { EdgeSuggestion, EdgeSuggestionResponse, EdgeAnalysisResponse } from '../services/apiClient';
@@ -43,18 +43,29 @@ const ChatPanel: React.FC<ChatPanelProps> = ({ context, onHighlightNodes }) => {
     loadMessages();
     
     const ws = connectWebSocket((data: WebSocketMessage) => {
-      if (data.type === 'claude_response') {
-        const newMessage: ApiMessage = {
-          sender: 'claude',
-          message: data.message,
-          highlight_nodes: data.highlight_nodes || [],
-          timestamp: new Date().toISOString(),
-        };
-        setMessages(prev => [...prev, newMessage]);
+      // Stage 5: the backend dual-emits a legacy bare-dict frame AND a
+      // versioned envelope frame for the same event during Stages 4-8.
+      // We prefer the envelope and ignore the legacy frame here. Stage 9
+      // retires the legacy emission entirely.
+      if (!isEventEnvelope(data) || data.event_type !== 'claude_response') {
+        return;
+      }
+      const payload = data.payload as {
+        message: string;
+        highlight_nodes?: string[];
+        action_required?: boolean;
+        timestamp?: string;
+      };
+      const newMessage: ApiMessage = {
+        sender: 'claude',
+        message: payload.message,
+        highlight_nodes: payload.highlight_nodes || [],
+        timestamp: payload.timestamp || data.timestamp,
+      };
+      setMessages(prev => [...prev, newMessage]);
 
-        if (data.highlight_nodes) {
-          onHighlightNodes(data.highlight_nodes);
-        }
+      if (payload.highlight_nodes && payload.highlight_nodes.length > 0) {
+        onHighlightNodes(payload.highlight_nodes);
       }
     });
 

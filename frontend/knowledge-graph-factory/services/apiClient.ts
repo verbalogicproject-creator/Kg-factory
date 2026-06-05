@@ -5,6 +5,7 @@ import type {
   ApiEdge,
   ApiMessage,
   AppContext,
+  EventsResponse,
   GapReport,
   RagResult,
   AiProposal,
@@ -70,6 +71,21 @@ export const sendMessage = async (message: string, context: Partial<AppContext>)
 
 export const fetchMessages = async (limit = 50): Promise<MessagesResponse> => {
   const response = await apiClient.get<MessagesResponse>('/messages', { params: { limit } });
+  return response.data;
+};
+
+// Stage 5: SAG event log catch-up. Backed by GET /api/events which
+// requires X-Agent-Key (Stage 3 auth floor). For now the caller passes
+// in an agent key; future stage will plumb a key-storage UI.
+export const fetchEvents = async (
+  sinceSequence = 0,
+  limit = 100,
+  agentKey?: string,
+): Promise<EventsResponse> => {
+  const response = await apiClient.get<EventsResponse>('/events', {
+    params: { since_sequence: sinceSequence, limit },
+    headers: agentKey ? { 'X-Agent-Key': agentKey } : undefined,
+  });
   return response.data;
 };
 
