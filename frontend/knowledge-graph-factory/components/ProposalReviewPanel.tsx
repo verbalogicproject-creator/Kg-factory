@@ -32,6 +32,10 @@ import type { WebSocketMessage } from '../services/websocket';
 
 interface ProposalReviewPanelProps {
   agentKey?: string;
+  /** Stage 10a: controlled collapsed state so the dispatcher's
+   * `open_review_dock` directive can expand the dock. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 interface RowState {
@@ -44,10 +48,19 @@ const initialRow = (): RowState => ({ busy: false, note: '', error: null });
 
 const ProposalReviewPanel: React.FC<ProposalReviewPanelProps> = ({
   agentKey,
+  open,
+  onOpenChange,
 }) => {
   const [pending, setPending] = useState<PendingCommand[]>([]);
   const [rowState, setRowState] = useState<Record<number, RowState>>({});
-  const [collapsed, setCollapsed] = useState(false);
+  const [internalCollapsed, setInternalCollapsed] = useState(false);
+  // Bridge controlled and uncontrolled. If `open` is provided we honor
+  // it; otherwise we own the local collapsed state.
+  const collapsed = open === undefined ? internalCollapsed : !open;
+  const setCollapsed = (value: boolean) => {
+    if (open === undefined) setInternalCollapsed(value);
+    onOpenChange?.(!value);
+  };
 
   const upsertRow = useCallback((cmd: PendingCommand) => {
     setPending((prev) => {
@@ -165,7 +178,7 @@ const ProposalReviewPanel: React.FC<ProposalReviewPanelProps> = ({
         <button
           type="button"
           className="kg-review-toggle"
-          onClick={() => setCollapsed((v) => !v)}
+          onClick={() => setCollapsed(!collapsed)}
           aria-expanded={!collapsed}
         >
           {collapsed ? 'Show' : 'Hide'}

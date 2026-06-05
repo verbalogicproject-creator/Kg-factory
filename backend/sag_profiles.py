@@ -128,3 +128,21 @@ def is_command_allowed(
     if allowed == "*":
         return True
     return command_type in allowed
+
+
+def is_directive_allowed(
+    profile_name: Optional[str],
+    directive_type: str,
+) -> bool:
+    """Stage 10a — blanket gate for /api/agent/ui directives.
+
+    Same semantics as `is_command_allowed`: wildcard '*' allows everything,
+    missing/empty list denies everything. The route handler additionally
+    consults the runtime tier policy (auto/approve/block) which Stage 10b
+    makes user-mutable via the Claude Controls panel.
+    """
+    profile = get_profile(profile_name)
+    allowed: Union[str, List[str]] = profile.get("allowed_ui_directives", [])
+    if allowed == "*":
+        return True
+    return directive_type in allowed

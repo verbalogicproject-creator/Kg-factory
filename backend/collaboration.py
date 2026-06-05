@@ -131,6 +131,15 @@ class CollaborationManager:
     def __init__(self, db_path: str):
         self.db_path = db_path
         self.active_connections: List[Any] = []  # WebSocket connections
+        # Stage 10a: directive subsystem state. In-memory because pauses
+        # and rate buckets are session-scoped — restart returns to the
+        # safer default (enabled, full bucket). Multi-process backends
+        # would need to externalize these to Redis or similar.
+        self._directives_paused: bool = False
+        self._directive_bucket_size: float = 20.0          # max burst capacity
+        self._directive_bucket_tokens: float = 20.0        # current tokens
+        self._directive_refill_per_sec: float = 5.0 / 60.0 # 5 per minute
+        self._directive_last_refill: float = 0.0
         self._ensure_tables()
 
     def _ensure_tables(self):
@@ -1165,6 +1174,64 @@ class CollaborationManager:
         # Clean up disconnected clients
         for conn in disconnected:
             self.unregister_connection(conn)
+
+    # ==================== UI DIRECTIVES (Stage 10a) ====================
+
+    def directives_paused(self) -> bool:
+        return self._directives_paused
+
+    def set_directives_paused(self, paused: bool) -> None:
+        self._directives_paused = bool(paused)
+
+    def get_directive_rate_state(self) -> Dict[str, Any]:
+        """Expose the current bucket for UI display + config panel."""
+        self._refill_directive_bucket()
+        return {
+            "bucket_size": self._directive_bucket_size,
+            "tokens": round(self._directive_bucket_tokens, 3),
+            "refill_per_sec": self._directive_refill_per_sec,
+            "paused": self._directives_paused,
+        }
+
+    def configure_directive_bucket(
+        self,
+        bucket_size: Optional[float] = None,
+        refill_per_sec: Optional[float] = None,
+    ) -> None:
+        """Stage 10b config-panel hook. Clamps to sane bounds."""
+        if bucket_size is not None:
+            self._directive_bucket_size = max(1.0, min(200.0, float(bucket_size)))
+            self._directive_bucket_tokens = min(
+                self._directive_bucket_tokens, self._directive_bucket_size
+            )
+        if refill_per_sec is not None:
+            self._directive_refill_per_sec = max(
+                0.0, min(60.0, float(refill_per_sec))
+            )
+
+    def _refill_directive_bucket(self) -> None:
+        """Lazy refill — compute elapsed since last call, add tokens."""
+        import time
+        now = time.monotonic()
+        if self._directive_last_refill == 0.0:
+            self._directive_last_refill = now
+            return
+        elapsed = now - self._directive_last_refill
+        if elapsed <= 0:
+            return
+        self._directive_bucket_tokens = min(
+            self._directive_bucket_size,
+            self._directive_bucket_tokens + elapsed * self._directive_refill_per_sec,
+        )
+        self._directive_last_refill = now
+
+    def consume_directive_token(self, cost: float = 1.0) -> bool:
+        """Try to spend `cost` tokens. Returns True on success."""
+        self._refill_directive_bucket()
+        if self._directive_bucket_tokens >= cost:
+            self._directive_bucket_tokens -= cost
+            return True
+        return False
 
     # ==================== UTILITY METHODS ====================
 

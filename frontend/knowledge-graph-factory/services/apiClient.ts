@@ -174,6 +174,28 @@ export const rejectCommand = async (
   return response.data;
 };
 
+// ─── Stage 10a: UI directive control wrappers ────────────────────────────
+// The frontend doesn't *issue* directives (that's the agent's job from
+// CLI/MCP); it only reads the pause/rate state and toggles the pause.
+// Dispatch happens via the WebSocket ui_directive envelope.
+
+import type { DirectiveRateState } from '../types';
+
+export const fetchDirectiveState = async (): Promise<DirectiveRateState> => {
+  const response = await apiClient.get<DirectiveRateState>('/agent/ui/state');
+  return response.data;
+};
+
+export const setDirectivePause = async (
+  paused: boolean,
+): Promise<DirectiveRateState> => {
+  const response = await apiClient.post<DirectiveRateState>(
+    '/agent/ui/pause',
+    { paused },
+  );
+  return response.data;
+};
+
 // Position Persistence API
 export interface NodePosition {
   node_id: string;

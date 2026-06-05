@@ -42,6 +42,44 @@ export interface ProfileActivateResponse {
   previous: string;
 }
 
+// ─── Layout state vocab (shared between Layout, hooks, dispatcher) ──────
+export type StudioMode =
+  | 'rag-studio'
+  | 'edit'
+  | 'explore'
+  | 'gaps'
+  | 'rag'
+  | 'workflow'
+  | 'ai';
+
+export type TaskId = 'build' | 'graph' | 'query' | 'review' | 'more';
+
+// ─── Stage 10a: Agent UI Directives ──────────────────────────────────────
+// The directive surface — agent drives the user's view. The envelope's
+// payload carries directive_type + params + tier + policy. The frontend
+// dispatcher (Layout.tsx) switches on directive_type and reduces over
+// the host app's state setters (canvas, selection, panels, view-mode).
+export type UIDirectiveTier =
+  | 'read_only_nav'
+  | 'selection'
+  | 'soft_structural'
+  | 'view_shift';
+
+export interface UIDirectivePayload {
+  directive_type: string;
+  params: Record<string, unknown>;
+  agent_id: string;
+  tier: UIDirectiveTier;
+  policy: 'auto' | 'approve' | 'block';
+}
+
+export interface DirectiveRateState {
+  bucket_size: number;
+  tokens: number;
+  refill_per_sec: number;
+  paused: boolean;
+}
+
 
 export interface ApiNode {
   id: string;

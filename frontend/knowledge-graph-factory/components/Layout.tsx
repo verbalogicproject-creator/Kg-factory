@@ -8,6 +8,7 @@ import type {
   AiProposal,
   AppContext,
   DetailItem,
+  DirectiveRateState,
   GapReport,
   KgDatabasesResponse,
   ProfileInfo,
@@ -21,10 +22,15 @@ import type {
   RagRuntimeStatus,
   RagSource,
   RagTemplate,
+  StudioMode,
+  TaskId,
 } from '../types';
+import { useDirectiveDispatcher } from '../hooks/useDirectiveDispatcher';
 import {
   activateProfile,
   addRagSource,
+  fetchDirectiveState,
+  setDirectivePause,
   activateKgDatabase,
   activateRagProject,
   analyzeGaps,
@@ -53,8 +59,8 @@ import {
   updateContext,
 } from '../services/apiClient';
 
-type StudioMode = 'rag-studio' | 'edit' | 'explore' | 'gaps' | 'rag' | 'workflow' | 'ai';
-type TaskId = 'build' | 'graph' | 'query' | 'review' | 'more';
+// StudioMode + TaskId now live in types.ts so the directive dispatcher
+// hook can reference them too (Stage 10a).
 
 const modes: Array<{ id: StudioMode; label: string; description: string }> = [
   { id: 'rag-studio', label: 'RAG Studio', description: 'RAG projects, embedders, runtime, and retrieval traces' },
@@ -129,6 +135,78 @@ const Layout: React.FC = () => {
   // (Stage 8) what command types it may propose.
   const [activeProfile, setActiveProfile] = useState<string>('default');
   const [availableProfiles, setAvailableProfiles] = useState<ProfileInfo[]>([]);
+
+  // Stage 10a: UI directive subsystem state.
+  const [directiveState, setDirectiveState] = useState<DirectiveRateState | null>(null);
+  const [driving, setDriving] = useState<{
+    directive_type: string;
+    agent_id: string;
+  } | null>(null);
+  const drivingTimerRef = React.useRef<number | null>(null);
+  const [isReviewDockOpen, setReviewDockOpen] = useState(true);
+
+  // Wire dispatcher → state setters. Flash effect: write a CSS class
+  // onto the matched element for 600ms; light the "Claude driving"
+  // badge for 5s on every action.
+  useDirectiveDispatcher(
+    {
+      setMode,
+      setSelectedNodes,
+      setIsPanelOpen,
+      setIsChatOpen,
+      setReviewDockOpen,
+      // fitToNodeIds / centerOnSelection are React-Flow specific —
+      // GraphView owns the instance. For 10a we leave them undefined
+      // (canvas scrolling falls back to mode-switch + manual). 10b can
+      // expose a ref via context for a tight integration.
+    },
+    {
+      onPauseChanged: (paused) => {
+        setDirectiveState((prev) => prev ? { ...prev, paused } : prev);
+      },
+      onActed: (selector, payload) => {
+        // Flash
+        if (selector) {
+          try {
+            const el = document.querySelector(selector);
+            if (el) {
+              el.classList.add('kg-directive-flash');
+              window.setTimeout(
+                () => el.classList.remove('kg-directive-flash'),
+                700,
+              );
+            }
+          } catch {
+            /* selector errors are non-fatal */
+          }
+        }
+        // Badge: light + extend 5s window
+        setDriving(payload);
+        if (drivingTimerRef.current) {
+          window.clearTimeout(drivingTimerRef.current);
+        }
+        drivingTimerRef.current = window.setTimeout(
+          () => setDriving(null),
+          5000,
+        );
+      },
+    },
+  );
+
+  // Refresh directive state on mount + when pause toggled.
+  useEffect(() => {
+    fetchDirectiveState().then(setDirectiveState).catch(() => {});
+  }, []);
+
+  const togglePause = useCallback(async () => {
+    const next = !(directiveState?.paused ?? false);
+    try {
+      const updated = await setDirectivePause(next);
+      setDirectiveState(updated);
+    } catch (err) {
+      console.error('failed to toggle pause', err);
+    }
+  }, [directiveState?.paused]);
 
   const pendingCount = useMemo(
     () => proposals.filter((proposal) => proposal.status === 'pending').length,
@@ -475,6 +553,28 @@ const Layout: React.FC = () => {
               ))}
             </select>
           </label>
+
+          {/* Stage 10a: pause directives + Claude-driving badge */}
+          <button
+            type="button"
+            className={`kg-directive-pause ${directiveState?.paused ? 'is-paused' : ''}`}
+            onClick={togglePause}
+            title={
+              directiveState?.paused
+                ? 'Claude UI directives paused — click to resume'
+                : 'Pause Claude UI directives'
+            }
+          >
+            {directiveState?.paused ? '▶ Resume directives' : '⏸ Pause directives'}
+          </button>
+          {driving && (
+            <span
+              className="kg-directive-badge"
+              title={`${driving.agent_id} → ${driving.directive_type}`}
+            >
+              ● Claude driving
+            </span>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -678,8 +778,13 @@ const Layout: React.FC = () => {
 
       {/* Stage 9: SAG ProposalReviewPanel. Floating bottom-right dock,
           self-hides when no proposals are pending — so it costs zero
-          visual space until an agent posts a /api/command. */}
-      <ProposalReviewPanel />
+          visual space until an agent posts a /api/command.
+          Stage 10a: controlled `open` so the dispatcher's
+          `open_review_dock` directive can expand it on demand. */}
+      <ProposalReviewPanel
+        open={isReviewDockOpen}
+        onOpenChange={setReviewDockOpen}
+      />
     </main>
   );
 };

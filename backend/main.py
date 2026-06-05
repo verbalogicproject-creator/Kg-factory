@@ -130,6 +130,19 @@ class CommandDecisionRequest(BaseModel):
     note: Optional[str] = None
 
 
+# Stage 10a: UI directive request — agent asks the user's view to do
+# something visual/structural. The directive_type is one of the 14
+# entries below; params is an open dict because directive shapes vary
+# (scroll_to_node needs node_id, switch_task_tab needs tab_id, etc.).
+class UIDirectiveRequest(BaseModel):
+    directive_type: str
+    params: Optional[Dict[str, Any]] = None
+
+
+class DirectivePauseRequest(BaseModel):
+    paused: bool
+
+
 class ClaudeMessage(BaseModel):
     message: str
     highlight_nodes: Optional[List[str]] = None
@@ -1403,6 +1416,201 @@ async def get_audit_log(
         "entries": collab.get_audit_log(
             agent_id=agent_id, action=action, limit=limit
         )
+    }
+
+
+# ==================== Stage 10a: UI DIRECTIVES ====================
+#
+# The directive surface — agent issues "drive my view" commands.
+# Tier policy: read-only/selection/soft-structural auto-dispatch under
+# the active profile's allowlist; view-shift blocked by default until
+# the Stage 10b config panel flips it to auto or approve. Tier policy
+# is intentionally in-code here (not YAML) so it can't be loosened by
+# editing config — Stage 10b widens the override surface via DB-backed
+# runtime config, not file edits.
+
+_UI_DIRECTIVE_TIERS: Dict[str, str] = {
+    # Tier 1 — read-only canvas navigation
+    "scroll_to_node":        "read_only_nav",
+    "fit_view":              "read_only_nav",
+    "center_on_selection":   "read_only_nav",
+    # Tier 2 — selection manipulation
+    "select_nodes":          "selection",
+    "add_to_selection":      "selection",
+    "clear_selection":       "selection",
+    # Tier 3 — soft structural (open/close panels)
+    "open_panel":            "soft_structural",
+    "close_panel":           "soft_structural",
+    "open_command_sheet":    "soft_structural",
+    "close_command_sheet":   "soft_structural",
+    "open_review_dock":      "soft_structural",
+    # Tier 4 — view-shift (changes the page/view-mode the user is on)
+    "switch_task_tab":       "view_shift",
+    "switch_view_mode":      "view_shift",
+}
+
+# Default tier behaviour in 10a. Stage 10b loads overrides from DB and
+# overlays them on top of this map. Values: "auto" | "approve" | "block".
+_UI_DIRECTIVE_TIER_DEFAULTS: Dict[str, str] = {
+    "read_only_nav":   "auto",
+    "selection":       "auto",
+    "soft_structural": "auto",
+    "view_shift":      "block",  # 10b unlocks
+}
+
+
+def _directive_tier(directive_type: str) -> Optional[str]:
+    return _UI_DIRECTIVE_TIERS.get(directive_type)
+
+
+def _directive_policy(tier: str) -> str:
+    """Resolve the effective auto|approve|block policy for a tier.
+
+    Stage 10a returns the hardcoded defaults. Stage 10b will overlay
+    runtime overrides from a sag_runtime_config table here.
+    """
+    return _UI_DIRECTIVE_TIER_DEFAULTS.get(tier, "block")
+
+
+@app.get("/api/agent/ui/state")
+async def directive_state():
+    """Public read of pause + rate-bucket state. Used by the header
+    pause button + the Stage 10b config panel."""
+    return collab.get_directive_rate_state()
+
+
+@app.post("/api/agent/ui/pause")
+async def set_directive_pause(request: DirectivePauseRequest):
+    """Toggle the directive pause. Unauth: this is the user clicking the
+    pause button in their own UI, no key required (the only caller is the
+    local frontend). Emits an envelope so subscribers can react."""
+    collab.set_directives_paused(request.paused)
+    envelope = collab._emit_event(
+        "directive_pause_changed",
+        {"paused": request.paused},
+    )
+    await collab.broadcast_message(envelope)
+    collab.write_audit(
+        agent_id=None,
+        action="directive_pause",
+        target=None,
+        request_payload={"paused": request.paused},
+        result="paused" if request.paused else "resumed",
+        result_detail=None,
+    )
+    return collab.get_directive_rate_state()
+
+
+@app.post("/api/agent/ui")
+async def dispatch_ui_directive(
+    request: UIDirectiveRequest,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Stage 10a: agent issues a UI directive.
+
+    Order of checks (cheapest first, fail-fast on each):
+      1. Pause state — paused → 503, audit `paused`.
+      2. Unknown directive_type → 400 + audit `unknown`.
+      3. Profile allowlist (sag_profiles.is_directive_allowed) → 403 + audit `denied`.
+      4. Tier policy (auto|approve|block):
+           block   → 403 + audit `blocked_by_tier`
+           approve → 501 in 10a + audit `approve_required` (10b adds the queue)
+           auto    → continue
+      5. Rate limit (token bucket) → 429 + audit `throttled`.
+      6. Emit `ui_directive` envelope, audit `dispatched`, return 200.
+    """
+    target = f"{request.directive_type}:{(request.params or {}).get('node_id') or (request.params or {}).get('panel') or (request.params or {}).get('tab') or '(no-target)'}"
+    payload = {
+        "directive_type": request.directive_type,
+        "params": request.params or {},
+        "agent_id": agent_id,
+    }
+
+    if collab.directives_paused():
+        collab.write_audit(
+            agent_id=agent_id, action="ui_directive", target=target,
+            request_payload=payload, result="paused",
+            result_detail="directives paused by user",
+        )
+        raise HTTPException(status_code=503, detail="directives paused")
+
+    tier = _directive_tier(request.directive_type)
+    if tier is None:
+        collab.write_audit(
+            agent_id=agent_id, action="ui_directive", target=target,
+            request_payload=payload, result="unknown",
+            result_detail=f"unknown directive_type {request.directive_type!r}",
+        )
+        raise HTTPException(
+            status_code=400,
+            detail=f"unknown directive_type {request.directive_type!r}",
+        )
+
+    active_profile = sag_profiles.get_active_profile()
+    if not sag_profiles.is_directive_allowed(active_profile, request.directive_type):
+        collab.write_audit(
+            agent_id=agent_id, action="ui_directive", target=target,
+            request_payload=payload, result="denied",
+            result_detail=f"profile {active_profile} does not allow directive",
+        )
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                f"directive {request.directive_type!r} not in profile "
+                f"{active_profile!r}'s allowlist"
+            ),
+        )
+
+    policy = _directive_policy(tier)
+    if policy == "block":
+        collab.write_audit(
+            agent_id=agent_id, action="ui_directive", target=target,
+            request_payload=payload, result="blocked_by_tier",
+            result_detail=f"tier={tier}",
+        )
+        raise HTTPException(
+            status_code=403,
+            detail=f"tier {tier!r} currently blocked (configure via Stage 10b)",
+        )
+    if policy == "approve":
+        # 10a stub — 10b implements the queue + review-dock surface.
+        collab.write_audit(
+            agent_id=agent_id, action="ui_directive", target=target,
+            request_payload=payload, result="approve_required",
+            result_detail=f"tier={tier} (Stage 10b will implement queue)",
+        )
+        raise HTTPException(
+            status_code=501,
+            detail="approve-tier directives not implemented until Stage 10b",
+        )
+
+    # policy == "auto" — token bucket + dispatch
+    if not collab.consume_directive_token():
+        collab.write_audit(
+            agent_id=agent_id, action="ui_directive", target=target,
+            request_payload=payload, result="throttled",
+            result_detail="token bucket exhausted",
+        )
+        raise HTTPException(status_code=429, detail="rate limit exceeded")
+
+    envelope = collab._emit_event(
+        "ui_directive",
+        {**payload, "tier": tier, "policy": policy},
+        active_profile=active_profile,
+    )
+    await collab.broadcast_message(envelope)
+
+    collab.write_audit(
+        agent_id=agent_id, action="ui_directive", target=target,
+        request_payload=payload, result="dispatched",
+        result_detail=f"tier={tier} event_id={envelope['event_id']}",
+    )
+    return {
+        "success": True,
+        "directive_type": request.directive_type,
+        "tier": tier,
+        "policy": policy,
+        "event_id": envelope["event_id"],
     }
 
 
