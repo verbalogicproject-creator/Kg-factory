@@ -1,0 +1,46 @@
+"""Pytest fixtures for the SAG backend test suite.
+
+The order of operations here matters: DATABASE_PATH must be set in the
+environment BEFORE any backend module is imported, because database.py
+reads os.getenv('DATABASE_PATH') at module import time (database.py:14).
+"""
+
+import os
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+import pytest
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = BACKEND_DIR.parent
+
+_TMP_DIR = tempfile.mkdtemp(prefix="sag-test-")
+_TMP_DB_PATH = Path(_TMP_DIR) / "test-kg.db"
+
+_SEED_DB = BACKEND_DIR / "master-kg.db"
+if _SEED_DB.exists():
+    shutil.copy(_SEED_DB, _TMP_DB_PATH)
+else:
+    _TMP_DB_PATH.touch()
+
+os.environ["DATABASE_PATH"] = str(_TMP_DB_PATH)
+
+sys.path.insert(0, str(BACKEND_DIR))
+
+from fastapi.testclient import TestClient  # noqa: E402
+from main import app  # noqa: E402
+
+
+@pytest.fixture(scope="session")
+def client():
+    """Session-scoped TestClient wrapping the FastAPI app against a temp DB."""
+    with TestClient(app) as c:
+        yield c
+
+
+@pytest.fixture(scope="session")
+def tmp_db_path():
+    """Path to the seeded temp DB used for the session."""
+    return _TMP_DB_PATH
