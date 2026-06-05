@@ -1782,11 +1782,13 @@ async def startup_event():
     try:
         intelligence.ensure_intelligence_tables()
         rag_studio.ensure_tables()
+        collab._ensure_sag_tables()
         stats = db.get_stats()
         print(f"Nodes: {stats['nodes']['total']}")
         print(f"Edges: {stats['edges']['total']}")
         print("Graph intelligence tables: ready")
         print("RAG Studio tables: ready")
+        print("SAG schema (events, agent_registry, audit_log): ready")
         print("Backend ready!")
     except Exception as e:
         print(f"Warning: Could not load stats: {e}")

@@ -6,13 +6,81 @@ Handles:
 - Message routing (user <-> Claude)
 - Command queue management
 - WebSocket connection management
+- SAG schema (events, agent registry, audit log) and bootstrap agent
 """
 
-import sqlite3
+import base64
+import hashlib
 import json
+import secrets
+import sqlite3
 from datetime import datetime
-from typing import Dict, List, Optional, Any
 from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+# --- SAG constants: all sentinel values + paths live here so they are easy
+# to grep, override, or change without hunting through the module. ---
+
+BACKEND_DIR = Path(__file__).resolve().parent
+
+# Schema version stamped into every event envelope.
+SAG_SCHEMA_VERSION = "v1"
+
+# Permission tiers an agent may hold.
+SAG_PERMISSION_TIERS = ("read_only", "suggest_only", "propose_only")
+
+# Bootstrap agent — created at first startup so the existing
+# claude_integration CLI scripts continue to work once auth lands in Stage 3.
+BOOTSTRAP_AGENT_ID = "claude-legacy"
+BOOTSTRAP_AGENT_DISPLAY_NAME = "Claude (legacy CLI bootstrap)"
+BOOTSTRAP_AGENT_TIER = "propose_only"
+# Command types listed here mirror the subcommands implemented in
+# claude_integration/kg_execute.py. Keep in sync if new CLI verbs are added.
+BOOTSTRAP_ALLOWED_COMMAND_TYPES = (
+    "update_node",
+    "update_edge",
+    "create_node",
+    "create_edge",
+    "delete_node",
+    "delete_edge",
+)
+
+# Plaintext bootstrap key is written here on first launch (gitignored).
+# The hash is stored in agent_registry; this file is the only place the
+# plaintext ever exists. Resolved relative to the backend directory.
+BOOTSTRAP_KEY_FILENAME = ".sag-bootstrap-key"
+
+# scrypt parameters — tuned for fast verification on low-end devices.
+_SCRYPT_N = 2 ** 14
+_SCRYPT_R = 8
+_SCRYPT_P = 1
+_SCRYPT_DKLEN = 32
+_SCRYPT_SALT_LEN = 16
+
+
+def _generate_api_key() -> str:
+    """Return a fresh URL-safe API key (256 bits of entropy)."""
+    return secrets.token_urlsafe(32)
+
+
+def _hash_api_key(plaintext: str) -> str:
+    """Hash an API key with scrypt. Returns 'scrypt$N$r$p$salt$key' (b64)."""
+    salt = secrets.token_bytes(_SCRYPT_SALT_LEN)
+    derived = hashlib.scrypt(
+        plaintext.encode("utf-8"),
+        salt=salt,
+        n=_SCRYPT_N,
+        r=_SCRYPT_R,
+        p=_SCRYPT_P,
+        dklen=_SCRYPT_DKLEN,
+    )
+    return "scrypt${n}${r}${p}${salt}${key}".format(
+        n=_SCRYPT_N,
+        r=_SCRYPT_R,
+        p=_SCRYPT_P,
+        salt=base64.urlsafe_b64encode(salt).decode("ascii").rstrip("="),
+        key=base64.urlsafe_b64encode(derived).decode("ascii").rstrip("="),
+    )
 
 
 class CollaborationManager:
@@ -71,6 +139,171 @@ class CollaborationManager:
 
         conn.commit()
         conn.close()
+
+    # ==================== SAG SCHEMA MIGRATIONS ====================
+
+    @staticmethod
+    def _column_exists(cursor: sqlite3.Cursor, table: str, column: str) -> bool:
+        """Return True if `column` is present on `table`. Uses PRAGMA so
+        repeated migration runs are safe (ALTER TABLE has no IF NOT EXISTS)."""
+        cursor.execute(f"PRAGMA table_info({table})")
+        return any(row[1] == column for row in cursor.fetchall())
+
+    def _ensure_sag_tables(self):
+        """Idempotent migration: create SAG tables, add columns to legacy
+        tables, bootstrap the legacy agent if registry is empty.
+
+        Safe to run on every startup. All work happens inside one connection.
+        """
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+
+        # --- collaboration_events (immutable event log) ---
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS collaboration_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                event_id TEXT UNIQUE NOT NULL,
+                event_type TEXT NOT NULL,
+                sequence INTEGER NOT NULL,
+                schema_version TEXT NOT NULL,
+                session_id TEXT NOT NULL,
+                timestamp TEXT NOT NULL,
+                active_profile TEXT,
+                payload TEXT NOT NULL,
+                delivered_at TEXT
+            )
+        """)
+        cursor.execute("""
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_events_sequence
+            ON collaboration_events(sequence)
+        """)
+        cursor.execute("""
+            CREATE INDEX IF NOT EXISTS idx_events_session_seq
+            ON collaboration_events(session_id, sequence)
+        """)
+        cursor.execute("""
+            CREATE INDEX IF NOT EXISTS idx_events_type
+            ON collaboration_events(event_type)
+        """)
+
+        # --- agent_registry (multi-agent identity + auth) ---
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS agent_registry (
+                agent_id TEXT PRIMARY KEY,
+                display_name TEXT NOT NULL,
+                api_key_hash TEXT NOT NULL,
+                permission_tier TEXT NOT NULL,
+                allowed_command_types TEXT,
+                created_at TEXT NOT NULL,
+                last_seen TEXT,
+                active INTEGER NOT NULL DEFAULT 1
+            )
+        """)
+
+        # --- audit_log (immutable forensic trail) ---
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS audit_log (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                timestamp TEXT NOT NULL,
+                agent_id TEXT,
+                action TEXT NOT NULL,
+                target TEXT,
+                request_payload TEXT,
+                result TEXT,
+                result_detail TEXT
+            )
+        """)
+        cursor.execute("""
+            CREATE INDEX IF NOT EXISTS idx_audit_agent
+            ON audit_log(agent_id)
+        """)
+        cursor.execute("""
+            CREATE INDEX IF NOT EXISTS idx_audit_timestamp
+            ON audit_log(timestamp)
+        """)
+
+        # --- ALTER collaboration_messages (add agent_id, event_id) ---
+        for col in ("agent_id", "event_id"):
+            if not self._column_exists(cursor, "collaboration_messages", col):
+                cursor.execute(
+                    f"ALTER TABLE collaboration_messages ADD COLUMN {col} TEXT"
+                )
+
+        # --- ALTER collaboration_context (add 8 SAG fields) ---
+        context_new_columns = (
+            "active_db",
+            "schema_type",
+            "viewport_bounds",
+            "search_state",
+            "undo_redo_history",
+            "panel_state",
+            "session_id",
+            "active_profile",
+        )
+        for col in context_new_columns:
+            if not self._column_exists(cursor, "collaboration_context", col):
+                cursor.execute(
+                    f"ALTER TABLE collaboration_context ADD COLUMN {col} TEXT"
+                )
+
+        conn.commit()
+        conn.close()
+
+        # --- Bootstrap claude-legacy agent (idempotent) ---
+        self._bootstrap_legacy_agent_if_missing()
+
+    def _bootstrap_legacy_agent_if_missing(self) -> Optional[str]:
+        """If agent_registry has no rows, create the legacy bootstrap agent
+        and write its plaintext key to BOOTSTRAP_KEY_FILENAME (relative to
+        the backend dir). Returns the key path if a new agent was created,
+        else None.
+
+        This exists so claude_integration/kg_execute.py keeps working once
+        Stage 3 lands auth on /api/command and /api/chat/agent.
+        """
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        cursor.execute("SELECT COUNT(*) FROM agent_registry")
+        agent_count = cursor.fetchone()[0]
+        if agent_count > 0:
+            conn.close()
+            return None
+
+        plaintext_key = _generate_api_key()
+        cursor.execute(
+            """
+            INSERT INTO agent_registry
+            (agent_id, display_name, api_key_hash, permission_tier,
+             allowed_command_types, created_at, active)
+            VALUES (?, ?, ?, ?, ?, ?, 1)
+            """,
+            (
+                BOOTSTRAP_AGENT_ID,
+                BOOTSTRAP_AGENT_DISPLAY_NAME,
+                _hash_api_key(plaintext_key),
+                BOOTSTRAP_AGENT_TIER,
+                json.dumps(list(BOOTSTRAP_ALLOWED_COMMAND_TYPES)),
+                datetime.now().isoformat(),
+            ),
+        )
+        conn.commit()
+        conn.close()
+
+        key_path = BACKEND_DIR / BOOTSTRAP_KEY_FILENAME
+        key_path.write_text(plaintext_key + "\n", encoding="utf-8")
+        try:
+            key_path.chmod(0o600)
+        except OSError:
+            # Filesystem may not support chmod (e.g. some Android mounts);
+            # the file is already user-private on Termux by default.
+            pass
+
+        print(
+            f"[SAG bootstrap] Created agent '{BOOTSTRAP_AGENT_ID}' "
+            f"(tier={BOOTSTRAP_AGENT_TIER}). Plaintext key written to "
+            f"{key_path} — set SAG_AGENT_KEY from this file for kg_execute.py."
+        )
+        return str(key_path)
 
     # ==================== CONTEXT TRACKING ====================
 

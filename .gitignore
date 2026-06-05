@@ -50,3 +50,5 @@ logs/
 
 # Backend admin/runtime files that shouldn't be versioned
 backend/admin_keys.txt
+backend/.sag-bootstrap-key
+backend/.sag-*

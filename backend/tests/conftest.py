@@ -29,6 +29,13 @@ os.environ["DATABASE_PATH"] = str(_TMP_DB_PATH)
 
 sys.path.insert(0, str(BACKEND_DIR))
 
+# Redirect the SAG bootstrap key file out of the real backend dir BEFORE
+# main is imported (the startup hook may write a key file on first launch
+# against the seeded temp DB).
+import collaboration  # noqa: E402
+
+collaboration.BACKEND_DIR = Path(_TMP_DIR)
+
 from fastapi.testclient import TestClient  # noqa: E402
 from main import app  # noqa: E402
 
