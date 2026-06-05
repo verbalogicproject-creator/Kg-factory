@@ -84,11 +84,25 @@ class ContextUpdate(BaseModel):
     view_mode: Optional[str] = None
     filters: Optional[Dict[str, Any]] = None
     user_message: Optional[str] = None
+    # SAG fields — when active_db / schema_type are omitted the backend
+    # tries to resolve them from kg_databases.json against DATABASE_PATH.
+    active_db: Optional[str] = None
+    schema_type: Optional[str] = None
+    viewport_bounds: Optional[Dict[str, Any]] = None
+    search_state: Optional[Dict[str, Any]] = None
+    undo_redo_history: Optional[List[Any]] = None
+    panel_state: Optional[Dict[str, Any]] = None
+    session_id: Optional[str] = None
+    active_profile: Optional[str] = None
 
 
 class ChatMessage(BaseModel):
     message: str
     context: Optional[Dict[str, Any]] = None
+
+
+class MarkMessagesReadRequest(BaseModel):
+    message_ids: List[int]
 
 
 class CommandRequest(BaseModel):
@@ -751,6 +765,24 @@ async def reject_ai_proposal(proposal_id: str, request: ReviewProposalRequest):
 
 # ==================== COLLABORATION ENDPOINTS ====================
 
+def _resolve_active_db_meta() -> tuple[Optional[str], Optional[str]]:
+    """Match the running DATABASE_PATH against kg_databases.json and return
+    (database_id, schema_type) for the active database. Returns (None, None)
+    if no registered database matches the active path — common during tests
+    against a temp DB, and acceptable as the field is documented as optional.
+    """
+    try:
+        active_resolved = str(db.DATABASE_PATH.resolve())
+        registry = rag_studio.kg_databases()
+        for entry in registry.get("databases", []):
+            if entry.get("resolved_path") == active_resolved:
+                return entry.get("id"), entry.get("schema_type")
+    except Exception:
+        # Filesystem or JSON errors must not break /api/context.
+        pass
+    return None, None
+
+
 @app.get("/api/context")
 async def get_context():
     """Get current collaboration context (for Claude)"""
@@ -762,14 +794,32 @@ async def get_context():
 
 @app.post("/api/context")
 async def update_context(context: ContextUpdate):
-    """Update collaboration context (from user interactions)"""
+    """Update collaboration context (from user interactions). When the
+    caller does not supply active_db / schema_type, the backend resolves
+    them from kg_databases.json so the agent always sees which DB the
+    user is working against."""
     try:
+        active_db = context.active_db
+        schema_type = context.schema_type
+        if active_db is None or schema_type is None:
+            resolved_db, resolved_schema = _resolve_active_db_meta()
+            active_db = active_db or resolved_db
+            schema_type = schema_type or resolved_schema
+
         updated = collab.update_context(
             active_node=context.active_node,
             selected_nodes=context.selected_nodes,
             view_mode=context.view_mode,
             filters=context.filters,
-            user_message=context.user_message
+            user_message=context.user_message,
+            active_db=active_db,
+            schema_type=schema_type,
+            viewport_bounds=context.viewport_bounds,
+            search_state=context.search_state,
+            undo_redo_history=context.undo_redo_history,
+            panel_state=context.panel_state,
+            session_id=context.session_id,
+            active_profile=context.active_profile,
         )
 
         # Broadcast context update to WebSocket clients
@@ -789,12 +839,20 @@ async def send_chat_message(message: ChatMessage):
     try:
         # Update context with user message if provided
         if message.context:
+            resolved_db, resolved_schema = _resolve_active_db_meta()
             collab.update_context(
                 active_node=message.context.get("active_node"),
                 selected_nodes=message.context.get("selected_nodes"),
                 view_mode=message.context.get("view_mode"),
                 filters=message.context.get("filters"),
-                user_message=message.message
+                user_message=message.message,
+                active_db=message.context.get("active_db") or resolved_db,
+                schema_type=message.context.get("schema_type") or resolved_schema,
+                viewport_bounds=message.context.get("viewport_bounds"),
+                search_state=message.context.get("search_state"),
+                panel_state=message.context.get("panel_state"),
+                session_id=message.context.get("session_id"),
+                active_profile=message.context.get("active_profile"),
             )
 
         # Add message to collaboration messages
@@ -855,6 +913,36 @@ async def get_messages(limit: int = 50):
         return {
             "messages": collab.get_recent_messages(limit=limit)
         }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/messages/unread")
+async def get_unread_messages(recipient: str = "agent"):
+    """Get unread messages addressed to a recipient.
+
+    recipient="agent" (default) returns user-sent messages the agent has
+    not yet acknowledged. recipient="user" returns agent-sent messages
+    the UI has not yet displayed. Backed by CollaborationManager.get_unread_messages.
+    """
+    # CollaborationManager keys unread state by sender, where for_sender is
+    # the *requesting* party. "agent" and "claude" are equivalent here
+    # during the provider-neutral transition (Stage 7).
+    for_sender = "claude" if recipient in ("agent", "claude") else "user"
+    try:
+        return {"messages": collab.get_unread_messages(for_sender=for_sender)}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/messages/read")
+async def mark_messages_read(request: MarkMessagesReadRequest):
+    """Mark a list of message ids as read. Idempotent — re-marking is a no-op."""
+    try:
+        if not request.message_ids:
+            return {"marked_read": 0}
+        collab.mark_messages_read(request.message_ids)
+        return {"marked_read": len(request.message_ids)}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

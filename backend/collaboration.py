@@ -313,9 +313,22 @@ class CollaborationManager:
         selected_nodes: Optional[List[str]] = None,
         view_mode: Optional[str] = None,
         filters: Optional[Dict[str, Any]] = None,
-        user_message: Optional[str] = None
+        user_message: Optional[str] = None,
+        active_db: Optional[str] = None,
+        schema_type: Optional[str] = None,
+        viewport_bounds: Optional[Dict[str, Any]] = None,
+        search_state: Optional[Dict[str, Any]] = None,
+        undo_redo_history: Optional[List[Any]] = None,
+        panel_state: Optional[Dict[str, Any]] = None,
+        session_id: Optional[str] = None,
+        active_profile: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Update the current collaboration context"""
+        """Update the current collaboration context.
+
+        Overwrite semantics: every update writes a full row. Unspecified
+        SAG-era fields land as NULL — callers that want to preserve them
+        must read get_current_context() and re-supply the values.
+        """
         conn = sqlite3.connect(self.db_path)
         cursor = conn.cursor()
 
@@ -323,15 +336,25 @@ class CollaborationManager:
 
         cursor.execute("""
             INSERT INTO collaboration_context
-            (active_node, selected_nodes, view_mode, filters, user_message, timestamp)
-            VALUES (?, ?, ?, ?, ?, ?)
+            (active_node, selected_nodes, view_mode, filters, user_message,
+             timestamp, active_db, schema_type, viewport_bounds, search_state,
+             undo_redo_history, panel_state, session_id, active_profile)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             active_node,
             json.dumps(selected_nodes) if selected_nodes else None,
             view_mode,
             json.dumps(filters) if filters else None,
             user_message,
-            timestamp
+            timestamp,
+            active_db,
+            schema_type,
+            json.dumps(viewport_bounds) if viewport_bounds else None,
+            json.dumps(search_state) if search_state else None,
+            json.dumps(undo_redo_history) if undo_redo_history else None,
+            json.dumps(panel_state) if panel_state else None,
+            session_id,
+            active_profile,
         ))
 
         conn.commit()
@@ -343,16 +366,26 @@ class CollaborationManager:
             "view_mode": view_mode,
             "filters": filters or {},
             "user_message": user_message,
-            "timestamp": timestamp
+            "timestamp": timestamp,
+            "active_db": active_db,
+            "schema_type": schema_type,
+            "viewport_bounds": viewport_bounds,
+            "search_state": search_state,
+            "undo_redo_history": undo_redo_history,
+            "panel_state": panel_state,
+            "session_id": session_id,
+            "active_profile": active_profile,
         }
 
     def get_current_context(self) -> Dict[str, Any]:
-        """Get the most recent collaboration context"""
+        """Get the most recent collaboration context, including SAG fields."""
         conn = sqlite3.connect(self.db_path)
         cursor = conn.cursor()
 
         cursor.execute("""
-            SELECT active_node, selected_nodes, view_mode, filters, user_message, timestamp
+            SELECT active_node, selected_nodes, view_mode, filters, user_message,
+                   timestamp, active_db, schema_type, viewport_bounds, search_state,
+                   undo_redo_history, panel_state, session_id, active_profile
             FROM collaboration_context
             ORDER BY id DESC
             LIMIT 1
@@ -368,7 +401,15 @@ class CollaborationManager:
                 "view_mode": "graph",
                 "filters": {},
                 "user_message": None,
-                "timestamp": None
+                "timestamp": None,
+                "active_db": None,
+                "schema_type": None,
+                "viewport_bounds": None,
+                "search_state": None,
+                "undo_redo_history": None,
+                "panel_state": None,
+                "session_id": None,
+                "active_profile": None,
             }
 
         return {
@@ -377,7 +418,15 @@ class CollaborationManager:
             "view_mode": row[2] or "graph",
             "filters": json.loads(row[3]) if row[3] else {},
             "user_message": row[4],
-            "timestamp": row[5]
+            "timestamp": row[5],
+            "active_db": row[6],
+            "schema_type": row[7],
+            "viewport_bounds": json.loads(row[8]) if row[8] else None,
+            "search_state": json.loads(row[9]) if row[9] else None,
+            "undo_redo_history": json.loads(row[10]) if row[10] else None,
+            "panel_state": json.loads(row[11]) if row[11] else None,
+            "session_id": row[12],
+            "active_profile": row[13],
         }
 
     # ==================== MESSAGE ROUTING ====================
