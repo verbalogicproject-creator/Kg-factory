@@ -28,7 +28,7 @@ import kg_intelligence as intelligence
 import provider_router
 import rag_studio
 import sag_profiles
-from auth import verify_agent_key
+from auth import verify_admin_key, verify_agent_key
 
 # Load environment variables
 load_dotenv()
@@ -121,6 +121,13 @@ class CommandRequest(BaseModel):
     edge_id: Optional[str] = None
     updates: Optional[Dict[str, Any]] = None
     reason: Optional[str] = None
+
+
+# Stage 8: user-facing decision payloads on /commands/{id}/approve|reject.
+# `note` is optional reviewer commentary — flows into the audit_log
+# request_payload field so future replays show why a decision was made.
+class CommandDecisionRequest(BaseModel):
+    note: Optional[str] = None
 
 
 class ClaudeMessage(BaseModel):
@@ -1142,61 +1149,311 @@ async def get_events(
         raise HTTPException(status_code=500, detail=str(e))
 
 
+def _command_target(cmd_type: str, node_id: Optional[str], edge_id: Optional[str]) -> str:
+    """Short, audit-friendly description of what a command touches."""
+    return f"{cmd_type}:{node_id or edge_id or 'new'}"
+
+
 @app.post("/api/command")
-async def execute_command(command: CommandRequest):
-    """Execute command from Claude"""
+async def propose_command(
+    command: CommandRequest,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Stage 8: agents propose commands; users approve them.
+
+    Authoritative behavior:
+      1. Verify X-Agent-Key (FastAPI dependency).
+      2. Resolve the verified agent's allowlist.
+      3. Check the active profile's allowlist (set_active_profile in
+         sag_profiles tracks the current selection).
+      4. Intersect them. If the requested command_type is in BOTH,
+         insert the proposal as `pending`, emit `command_proposed`,
+         and audit `allowed`. Otherwise audit `denied` + 403.
+      5. Return the pending id so the agent can reference it later.
+    """
     try:
-        # Add command to queue
+        agent = collab.get_agent(agent_id) or {}
+        agent_allowed = set(agent.get("allowed_command_types") or [])
+        active_profile = sag_profiles.get_active_profile()
+        profile_def = sag_profiles.get_profile(active_profile)
+        profile_allowed_raw = profile_def.get("allowed_command_types", [])
+        if profile_allowed_raw == "*":
+            profile_allowed = agent_allowed  # wildcard ⇒ no profile-side restriction
+        else:
+            profile_allowed = set(profile_allowed_raw)
+
+        intersection = agent_allowed & profile_allowed
+        target = _command_target(command.command_type, command.node_id, command.edge_id)
+
+        if command.command_type not in intersection:
+            collab.write_audit(
+                agent_id=agent_id,
+                action="command_proposed",
+                target=target,
+                request_payload=command.model_dump(),
+                result="denied",
+                result_detail=(
+                    f"profile={active_profile} agent_allowed={sorted(agent_allowed)} "
+                    f"profile_allowed={sorted(profile_allowed)}"
+                ),
+            )
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    f"command_type {command.command_type!r} not in "
+                    f"agent ∩ profile allowlist (profile={active_profile})"
+                ),
+            )
+
+        # Emit the envelope FIRST so its event_id can be persisted on the
+        # command row, then insert the proposal row, then broadcast.
+        envelope_payload = {
+            "agent_id": agent_id,
+            "command_type": command.command_type,
+            "node_id": command.node_id,
+            "edge_id": command.edge_id,
+            "updates": command.updates,
+            "reason": command.reason,
+        }
+        envelope = collab._emit_event("command_proposed", envelope_payload)
+
         cmd_record = collab.add_command(
             command_type=command.command_type,
             node_id=command.node_id,
             edge_id=command.edge_id,
             updates=command.updates,
-            reason=command.reason
+            reason=command.reason,
+            agent_id=agent_id,
+            active_profile=active_profile,
+            proposal_event_id=envelope["event_id"],
         )
 
-        # Build full command dict for execution
-        cmd = {
+        # The envelope payload doesn't carry the command_id (it predates the
+        # row). Frontend correlates via proposal_event_id when it polls
+        # /api/commands/pending. We could add the id to a second broadcast,
+        # but the polling fallback is simpler and Stage 9's UI does both.
+        await collab.broadcast_message({
+            "type": "command_proposed",
             "command_id": cmd_record["command_id"],
+            "agent_id": agent_id,
             "command_type": command.command_type,
             "node_id": command.node_id,
             "edge_id": command.edge_id,
-            "updates": command.updates,
-            "reason": command.reason
-        }
+        })
+        await collab.broadcast_message({**envelope, "payload": {
+            **envelope_payload,
+            "command_id": cmd_record["command_id"],
+        }})
 
-        # Execute the command
-        result = await _execute_command(cmd)
-
-        # Update command status
-        collab.update_command_status(
-            cmd_record["command_id"],
-            "executed" if result["success"] else "failed",
-            str(result)
+        collab.write_audit(
+            agent_id=agent_id,
+            action="command_proposed",
+            target=target,
+            request_payload=command.model_dump(),
+            result="allowed",
+            result_detail=f"command_id={cmd_record['command_id']} profile={active_profile}",
         )
 
-        # Stage 4: dual-emit on success only (failures don't broadcast).
-        # Note: Stage 8 will rewrite this entire endpoint to insert as
-        # `pending` + emit `command_proposed`, so the envelope here is
-        # transitional. Stage 8 also introduces `command_executed`.
-        if result["success"]:
-            envelope = collab._emit_event(
-                "database_updated",
-                {
-                    "changes": result.get("changes", []),
-                    "reload_required": True,
-                },
-            )
-            await collab.broadcast_message({
-                "type": "database_updated",
-                "changes": result.get("changes", []),
-                "reload_required": True
-            })
-            await collab.broadcast_message(envelope)
-
-        return result
+        return {
+            "success": True,
+            "command_id": cmd_record["command_id"],
+            "status": "pending",
+            "agent_id": agent_id,
+            "active_profile": active_profile,
+            "proposal_event_id": envelope["event_id"],
+            "message": (
+                f"Proposed; awaiting user approval (id={cmd_record['command_id']})"
+            ),
+        }
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/commands/pending")
+async def list_pending_commands(agent_id: str = Depends(verify_agent_key)):
+    """List pending proposals. Auth-gated so callers can scope to their
+    own proposals (UI uses this without auth via the bootstrap agent)."""
+    return {"commands": collab.get_pending_commands()}
+
+
+async def _run_approved_command(cmd_row: Dict[str, Any]) -> Dict[str, Any]:
+    """Execute a `pending` command after approval and broadcast the result.
+
+    Returns the result dict from `_execute_command` plus a `database_updated`
+    envelope side-effect on success. Status is rolled forward to
+    executed/failed and the execution event_id is stamped on the row.
+    """
+    exec_input = {
+        "command_id": cmd_row["command_id"],
+        "command_type": cmd_row["command_type"],
+        "node_id": cmd_row["node_id"],
+        "edge_id": cmd_row["edge_id"],
+        "updates": cmd_row["updates"],
+        "reason": cmd_row["reason"],
+    }
+    result = await _execute_command(exec_input)
+
+    if result.get("success"):
+        envelope_payload = {
+            "command_id": cmd_row["command_id"],
+            "agent_id": cmd_row.get("agent_id"),
+            "command_type": cmd_row["command_type"],
+            "changes": result.get("changes", []),
+        }
+        envelope = collab._emit_event("command_executed", envelope_payload)
+        collab.update_command_status(
+            cmd_row["command_id"],
+            "executed",
+            json_lib.dumps(result),
+            execution_event_id=envelope["event_id"],
+        )
+        # database_updated envelope so existing UI consumers refresh.
+        db_env = collab._emit_event(
+            "database_updated",
+            {
+                "changes": result.get("changes", []),
+                "reload_required": True,
+            },
+        )
+        await collab.broadcast_message({
+            "type": "command_executed",
+            "command_id": cmd_row["command_id"],
+            "result": result,
+        })
+        await collab.broadcast_message(envelope)
+        await collab.broadcast_message({
+            "type": "database_updated",
+            "changes": result.get("changes", []),
+            "reload_required": True,
+        })
+        await collab.broadcast_message(db_env)
+    else:
+        collab.update_command_status(
+            cmd_row["command_id"],
+            "failed",
+            json_lib.dumps(result),
+        )
+    return result
+
+
+@app.post("/api/commands/{command_id}/approve")
+async def approve_command(command_id: int, decision: CommandDecisionRequest):
+    """User approves a pending proposal — the mutation runs now.
+
+    Currently unauth (the local frontend is the only caller); Stage 8 of
+    a future security pass can add a per-user token if needed. The
+    reviewer field is stamped 'user' to make that future swap clean.
+    """
+    cmd_row = collab.get_pending_command(command_id)
+    if cmd_row is None:
+        raise HTTPException(status_code=404, detail="command not found")
+    if cmd_row["status"] != "pending":
+        raise HTTPException(
+            status_code=409,
+            detail=f"command is {cmd_row['status']}, cannot approve",
+        )
+
+    collab.mark_command_reviewed(
+        command_id,
+        reviewer="user",
+        decision="approved",
+        decision_note=decision.note,
+    )
+    collab.write_audit(
+        agent_id=cmd_row.get("agent_id"),
+        action="command_approved",
+        target=_command_target(
+            cmd_row["command_type"], cmd_row.get("node_id"), cmd_row.get("edge_id")
+        ),
+        request_payload={"note": decision.note},
+        result="approved",
+        result_detail=f"command_id={command_id}",
+    )
+
+    result = await _run_approved_command(cmd_row)
+
+    collab.write_audit(
+        agent_id=cmd_row.get("agent_id"),
+        action="command_executed" if result.get("success") else "command_failed",
+        target=_command_target(
+            cmd_row["command_type"], cmd_row.get("node_id"), cmd_row.get("edge_id")
+        ),
+        request_payload=None,
+        result="executed" if result.get("success") else "failed",
+        result_detail=result.get("message") or result.get("error"),
+    )
+
+    return {
+        "command_id": command_id,
+        "status": "executed" if result.get("success") else "failed",
+        "result": result,
+    }
+
+
+@app.post("/api/commands/{command_id}/reject")
+async def reject_command(command_id: int, decision: CommandDecisionRequest):
+    """User rejects a pending proposal — no mutation runs."""
+    cmd_row = collab.get_pending_command(command_id)
+    if cmd_row is None:
+        raise HTTPException(status_code=404, detail="command not found")
+    if cmd_row["status"] != "pending":
+        raise HTTPException(
+            status_code=409,
+            detail=f"command is {cmd_row['status']}, cannot reject",
+        )
+
+    collab.mark_command_reviewed(
+        command_id,
+        reviewer="user",
+        decision="rejected",
+        decision_note=decision.note,
+    )
+
+    envelope = collab._emit_event(
+        "command_rejected",
+        {
+            "command_id": command_id,
+            "agent_id": cmd_row.get("agent_id"),
+            "command_type": cmd_row["command_type"],
+            "note": decision.note,
+        },
+    )
+    await collab.broadcast_message({
+        "type": "command_rejected",
+        "command_id": command_id,
+        "note": decision.note,
+    })
+    await collab.broadcast_message(envelope)
+
+    collab.write_audit(
+        agent_id=cmd_row.get("agent_id"),
+        action="command_rejected",
+        target=_command_target(
+            cmd_row["command_type"], cmd_row.get("node_id"), cmd_row.get("edge_id")
+        ),
+        request_payload={"note": decision.note},
+        result="rejected",
+        result_detail=f"command_id={command_id}",
+    )
+
+    return {"command_id": command_id, "status": "rejected"}
+
+
+@app.get("/api/audit")
+async def get_audit_log(
+    agent_id: Optional[str] = None,
+    action: Optional[str] = None,
+    limit: int = 100,
+    _admin: None = Depends(verify_admin_key),
+):
+    """Admin-only audit log. Gated by SAG_ADMIN_KEY env var via X-Admin-Key."""
+    return {
+        "entries": collab.get_audit_log(
+            agent_id=agent_id, action=action, limit=limit
+        )
+    }
 
 
 async def _execute_command(command: Dict[str, Any]) -> Dict[str, Any]:

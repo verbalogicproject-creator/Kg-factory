@@ -19,8 +19,8 @@ profiles:
     description: "Full visibility, propose-only mutations (no deletes)."
     visible_fields: "*"
     allowed_command_types:
-      - add_node
-      - add_edge
+      - create_node
+      - create_edge
       - update_node
       - update_edge
 
@@ -33,7 +33,7 @@ profiles:
       - schema_type
       - user_message
     allowed_command_types:
-      - add_edge
+      - create_edge
       - update_node
 
   chat_only:
@@ -53,8 +53,8 @@ profiles:
     description: "Everything visible, every mutation type permitted. Debug/replay use."
     visible_fields: "*"
     allowed_command_types:
-      - add_node
-      - add_edge
+      - create_node
+      - create_edge
       - update_node
       - update_edge
       - delete_node

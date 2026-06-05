@@ -49,12 +49,20 @@ async def verify_agent_key(
     agent_id. Endpoints can declare the return type as `str` and receive
     the id via `agent_id: str = Depends(verify_agent_key)`.
     """
+    collab = getattr(request.app.state, "collab", None)
     if not x_agent_key:
+        if collab is not None:
+            collab.write_audit(
+                agent_id=None,
+                action="auth",
+                target=str(request.url.path),
+                result="auth_failed",
+                result_detail="missing X-Agent-Key header",
+            )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=f"missing {AGENT_KEY_HEADER} header",
         )
-    collab = getattr(request.app.state, "collab", None)
     if collab is None:
         # Defensive: should never happen in a wired app.
         raise HTTPException(
@@ -63,6 +71,13 @@ async def verify_agent_key(
         )
     agent = collab.find_agent_by_api_key(x_agent_key)
     if agent is None:
+        collab.write_audit(
+            agent_id=None,
+            action="auth",
+            target=str(request.url.path),
+            result="auth_failed",
+            result_detail="invalid agent key",
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="invalid agent key",

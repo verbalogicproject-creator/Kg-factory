@@ -271,6 +271,29 @@ class CollaborationManager:
                     f"ALTER TABLE collaboration_messages ADD COLUMN {col} TEXT"
                 )
 
+        # --- ALTER collaboration_commands (Stage 8 review-flow columns) ---
+        # agent_id      — who proposed it (filled via verified X-Agent-Key)
+        # active_profile — profile in force when the proposal arrived
+        # reviewer       — who approved/rejected ('user' for now, 'admin' or
+        #                  agent_id later if cross-agent review is added)
+        # reviewed_at    — ISO timestamp of approve/reject
+        # decision_note  — optional free-text comment from the reviewer
+        # proposal_event_id — event_id of the command_proposed envelope
+        # execution_event_id — event_id of the command_executed envelope
+        for col in (
+            "agent_id",
+            "active_profile",
+            "reviewer",
+            "reviewed_at",
+            "decision_note",
+            "proposal_event_id",
+            "execution_event_id",
+        ):
+            if not self._column_exists(cursor, "collaboration_commands", col):
+                cursor.execute(
+                    f"ALTER TABLE collaboration_commands ADD COLUMN {col} TEXT"
+                )
+
         # --- ALTER collaboration_context (add 8 SAG fields) ---
         context_new_columns = (
             "active_db",
@@ -845,9 +868,19 @@ class CollaborationManager:
         node_id: Optional[str] = None,
         edge_id: Optional[str] = None,
         updates: Optional[Dict[str, Any]] = None,
-        reason: Optional[str] = None
+        reason: Optional[str] = None,
+        agent_id: Optional[str] = None,
+        active_profile: Optional[str] = None,
+        proposal_event_id: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Add a command from Claude to be executed"""
+        """Insert a command proposal in `pending` state (Stage 8 contract).
+
+        Stage 8: the agent is *requesting* an action — execution is gated
+        on user approval. `agent_id` is the verified caller; `active_profile`
+        is the policy in force when the request arrived, captured here so
+        replay shows the policy context. `proposal_event_id` cross-references
+        the `command_proposed` envelope emitted in the same operation.
+        """
         conn = sqlite3.connect(self.db_path)
         cursor = conn.cursor()
 
@@ -855,8 +888,9 @@ class CollaborationManager:
 
         cursor.execute("""
             INSERT INTO collaboration_commands
-            (command_type, node_id, edge_id, updates, reason, status, timestamp)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            (command_type, node_id, edge_id, updates, reason, status, timestamp,
+             agent_id, active_profile, proposal_event_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             command_type,
             node_id,
@@ -864,7 +898,10 @@ class CollaborationManager:
             json.dumps(updates) if updates else None,
             reason,
             'pending',
-            timestamp
+            timestamp,
+            agent_id,
+            active_profile,
+            proposal_event_id,
         ))
 
         command_id = cursor.lastrowid
@@ -875,35 +912,79 @@ class CollaborationManager:
             "command_id": command_id,
             "command_type": command_type,
             "status": "pending",
-            "timestamp": timestamp
+            "timestamp": timestamp,
+            "agent_id": agent_id,
+            "active_profile": active_profile,
         }
 
     def update_command_status(
         self,
         command_id: int,
         status: str,
-        result: Optional[str] = None
+        result: Optional[str] = None,
+        execution_event_id: Optional[str] = None,
     ):
-        """Update command execution status"""
+        """Update command execution status (used internally after approve)."""
         conn = sqlite3.connect(self.db_path)
         cursor = conn.cursor()
 
-        cursor.execute("""
-            UPDATE collaboration_commands
-            SET status = ?, result = ?
-            WHERE id = ?
-        """, (status, result, command_id))
+        if execution_event_id is None:
+            cursor.execute("""
+                UPDATE collaboration_commands
+                SET status = ?, result = ?
+                WHERE id = ?
+            """, (status, result, command_id))
+        else:
+            cursor.execute("""
+                UPDATE collaboration_commands
+                SET status = ?, result = ?, execution_event_id = ?
+                WHERE id = ?
+            """, (status, result, execution_event_id, command_id))
 
         conn.commit()
         conn.close()
 
+    def get_pending_command(self, command_id: int) -> Optional[Dict[str, Any]]:
+        """Fetch a single command row by id. Returns None if not present."""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT id, command_type, node_id, edge_id, updates, reason, status,
+                   timestamp, agent_id, active_profile, reviewer, reviewed_at,
+                   decision_note, proposal_event_id, execution_event_id, result
+            FROM collaboration_commands WHERE id = ?
+        """, (command_id,))
+        row = cursor.fetchone()
+        conn.close()
+        if row is None:
+            return None
+        return {
+            "command_id": row[0],
+            "command_type": row[1],
+            "node_id": row[2],
+            "edge_id": row[3],
+            "updates": json.loads(row[4]) if row[4] else {},
+            "reason": row[5],
+            "status": row[6],
+            "timestamp": row[7],
+            "agent_id": row[8],
+            "active_profile": row[9],
+            "reviewer": row[10],
+            "reviewed_at": row[11],
+            "decision_note": row[12],
+            "proposal_event_id": row[13],
+            "execution_event_id": row[14],
+            "result": row[15],
+        }
+
     def get_pending_commands(self) -> List[Dict[str, Any]]:
-        """Get pending commands to be executed"""
+        """Get pending commands awaiting review."""
         conn = sqlite3.connect(self.db_path)
         cursor = conn.cursor()
 
         cursor.execute("""
-            SELECT id, command_type, node_id, edge_id, updates, reason, timestamp
+            SELECT id, command_type, node_id, edge_id, updates, reason, timestamp,
+                   agent_id, active_profile, proposal_event_id
             FROM collaboration_commands
             WHERE status = 'pending'
             ORDER BY id ASC
@@ -918,11 +999,144 @@ class CollaborationManager:
                 "edge_id": row[3],
                 "updates": json.loads(row[4]) if row[4] else {},
                 "reason": row[5],
-                "timestamp": row[6]
+                "timestamp": row[6],
+                "agent_id": row[7],
+                "active_profile": row[8],
+                "proposal_event_id": row[9],
             })
 
         conn.close()
         return commands
+
+    def mark_command_reviewed(
+        self,
+        command_id: int,
+        reviewer: str,
+        decision: str,
+        decision_note: Optional[str] = None,
+    ) -> None:
+        """Stamp a command as 'approved' or 'rejected'. Does NOT execute —
+        the route handler runs the mutation after approval and then calls
+        `update_command_status` to flip the status to executed/failed.
+
+        We use a distinct review-state stamp here so the audit trail
+        captures the human decision moment even if execution later fails.
+        """
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        cursor.execute("""
+            UPDATE collaboration_commands
+            SET reviewer = ?, reviewed_at = ?, decision_note = ?
+            WHERE id = ?
+        """, (
+            reviewer,
+            datetime.now().isoformat(),
+            decision_note,
+            command_id,
+        ))
+        # If rejected, also flip status. Approval keeps it 'pending' until
+        # the executor flips to 'executed'/'failed'.
+        if decision == "rejected":
+            cursor.execute(
+                "UPDATE collaboration_commands SET status = 'rejected' WHERE id = ?",
+                (command_id,),
+            )
+        conn.commit()
+        conn.close()
+
+    # ==================== AUDIT LOG ====================
+
+    def write_audit(
+        self,
+        agent_id: Optional[str],
+        action: str,
+        target: Optional[str] = None,
+        request_payload: Optional[Any] = None,
+        result: Optional[str] = None,
+        result_detail: Optional[str] = None,
+    ) -> None:
+        """Append an immutable row to audit_log.
+
+        Designed to be cheap and never raise — audit must not crash the
+        request that generated it. `request_payload` is JSON-encoded if a
+        dict/list, otherwise stored as-is (str). `result` is a short
+        verdict ("allowed", "denied", "executed", "failed", "approved",
+        "rejected", "auth_failed", ...) while `result_detail` is free-text.
+        """
+        try:
+            if isinstance(request_payload, (dict, list)):
+                payload_str = json.dumps(request_payload)
+            elif request_payload is None:
+                payload_str = None
+            else:
+                payload_str = str(request_payload)
+
+            conn = sqlite3.connect(self.db_path)
+            cursor = conn.cursor()
+            cursor.execute("""
+                INSERT INTO audit_log
+                (timestamp, agent_id, action, target, request_payload,
+                 result, result_detail)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, (
+                datetime.now().isoformat(),
+                agent_id,
+                action,
+                target,
+                payload_str,
+                result,
+                result_detail,
+            ))
+            conn.commit()
+            conn.close()
+        except Exception as e:
+            # Log to stderr but never raise — audit must be best-effort.
+            print(f"[audit] failed to record {action!r}: {e}")
+
+    def get_audit_log(
+        self,
+        agent_id: Optional[str] = None,
+        action: Optional[str] = None,
+        limit: int = 100,
+    ) -> List[Dict[str, Any]]:
+        """Return audit rows newest-first, optionally filtered by agent or action."""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+
+        where = []
+        params: List[Any] = []
+        if agent_id is not None:
+            where.append("agent_id = ?")
+            params.append(agent_id)
+        if action is not None:
+            where.append("action = ?")
+            params.append(action)
+        sql = (
+            "SELECT id, timestamp, agent_id, action, target, request_payload, "
+            "result, result_detail FROM audit_log"
+        )
+        if where:
+            sql += " WHERE " + " AND ".join(where)
+        sql += " ORDER BY id DESC LIMIT ?"
+        params.append(limit)
+
+        cursor.execute(sql, params)
+        rows = cursor.fetchall()
+        conn.close()
+
+        return [
+            {
+                "id": r[0],
+                "timestamp": r[1],
+                "agent_id": r[2],
+                "action": r[3],
+                "target": r[4],
+                "request_payload": json.loads(r[5]) if r[5] else None,
+                "result": r[6],
+                "result_detail": r[7],
+            }
+            for r in rows
+        ]
 
     # ==================== WEBSOCKET MANAGEMENT ====================
 

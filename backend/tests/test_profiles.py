@@ -115,13 +115,14 @@ def test_filter_unknown_profile_falls_back_to_default():
 
 
 def test_chat_only_blocks_every_command():
-    assert sag_profiles.is_command_allowed("chat_only", "add_node") is False
+    # Stage 8 aligned profile names to the executor (create_*/delete_*)
+    assert sag_profiles.is_command_allowed("chat_only", "create_node") is False
     assert sag_profiles.is_command_allowed("chat_only", "delete_node") is False
 
 
 def test_default_allows_safe_commands():
-    assert sag_profiles.is_command_allowed("default", "add_node") is True
-    assert sag_profiles.is_command_allowed("default", "add_edge") is True
+    assert sag_profiles.is_command_allowed("default", "create_node") is True
+    assert sag_profiles.is_command_allowed("default", "create_edge") is True
     # default excludes destructive ops
     assert sag_profiles.is_command_allowed("default", "delete_node") is False
 
