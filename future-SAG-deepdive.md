@@ -68,6 +68,21 @@ A user runs `claude` in their terminal. Claude Code, configured with the SAG MCP
 
 This is the doorway. Once Claude Code has SAG, every other CLI agent gets it for the cost of one MCP integration.
 
+### 2.4 SAG's agent surface is intelligence-neutral
+
+A second insight, surfaced during Stage 6 dogfooding (and credit to the user for naming it): the framework SAG provides — `agent_registry` for identity, Profiles for capability shaping, the command review queue for human-in-the-loop gating, `audit_log` for forensics, REST + WS for I/O — has **no LLM dependency**. The mechanisms work identically whether the "agent" is a Claude session, a Gemini session, an MCP client, **or a 20-line Python cron script with no language model at all**.
+
+This means SAG is not just *provider-neutral* (Claude vs Gemini vs Cursor); it is **intelligence-neutral** (LLM vs deterministic vs rule-based vs scheduled).
+
+The implication is a dramatic shift in the cost calculus of *spinning up a new agent*. An LLM agent costs dollars per day in API spend; a rule-based or cron-style agent costs cents per *year* in compute. But both share the entire SAG operator surface — same dashboard, same audit trail, same disable-key flow, same Profile constraints. From the user's perspective, a hygiene-bot and Claude-itself are administered identically.
+
+This expands the addressable agent population from "LLMs the user is paying for" to **"every useful piece of automation the user wishes existed"**. The break-even for adding a new agent drops from "is this worth $X/month in API spend?" to "is this worth 30 minutes of Python?"
+
+Architectural consequences:
+- Every section of this brainstorm should be re-read with the question "what is the deterministic version of this?" — see §4.6 for the expanded catalogue.
+- Stage 8's "every change needs user approval" decision is even more valuable in the intelligence-neutral frame: a misbehaving rule-based agent can't escape the review queue any more than a misbehaving LLM agent can.
+- Tooling for *authoring* script-style agents matters now — see Q9 in §6.
+
 ---
 
 ## 3. What SAG Already Provides (Capability Inventory, post-Stage-3)
@@ -147,12 +162,20 @@ Organized by domain. Wide net — not everything here is good, but the future se
 31. **Session Journaling** — End-of-session, agent auto-narrates "you worked for 2 hours, focused on cluster X, made 3 mutations, asked about Y twice". Becomes a personal worklog.
 32. **Teaching Mode** — Instructor records a session. Students replay it; agent narrates in real-time why each action happened. Education tool.
 
-### 4.6 Background / Autonomous Agents (4 ideas)
+### 4.6 Background / Autonomous Agents — INTELLIGENCE-NEUTRAL (10 ideas)
 
-33. **Graph Hygiene Daemon** — Background agent (no user interaction). Watches for orphan nodes, duplicate concepts, stale edges. Posts findings as low-priority chat messages. First autonomous agent — tests the pattern.
-34. **Drift Detector** — Periodically compares current graph state to a baseline. Flags unexpected schema or structural changes. Useful for shared/team graphs.
-35. **Scheduled Enrichment** — Nightly agent run that adds metadata (embeddings, summaries, classifications) to new nodes. Output: a digest message in chat the next morning.
-36. **Watchdog Agents** — User-configurable: "Alert me when any node tagged X is modified" or "Tell me if the agent enters profile Y". Becomes a personal alerting system.
+Per §2.4: many of these need no LLM. A `*` marks the agents that should ship as pure-Python rule-based scripts. Cost-per-run for those is rounding-error compared to LLM agents, and they inherit SAG's identity / audit / Profile surface for free.
+
+33. **Graph Hygiene Daemon** `*` — Background agent (no user interaction). Watches for orphan nodes, duplicate concepts, stale edges. Posts findings as low-priority chat messages. ~80 lines of Python; runs hourly via cron.
+34. **Drift Detector** `*` — Periodically compares current graph state to a baseline JSON snapshot. Flags unexpected schema or structural changes. Useful for shared/team graphs.
+35. **Scheduled Enrichment** — Nightly agent run that adds metadata (embeddings, summaries, classifications) to new nodes. LLM-driven because embeddings need a model; output digest message in chat.
+36. **Watchdog Agents** `*` — User-configurable: "Alert me when any node tagged X is modified" or "Tell me if the agent enters profile Y". Becomes a personal alerting system. Implemented as a small DSL evaluator over WS event streams.
+37. **Schema Integrity Watchdog** `*` — Subscribes to `database_updated` envelopes; runs row-count + foreign-key sanity queries against the active DB; posts an `action_required: true` message if anomalies appear. ~50 lines; no model required.
+38. **Audit Summarizer** `*` — Nightly cron; reads `audit_log` table; emits a daily digest message (or emails it) with per-agent activity counts. Pure SQL + smtp; useful for compliance reviews.
+39. **External Inbox Bridge** `*` — Polls Linear / GitHub / Slack on a schedule; emits `user_message` envelopes when matching tickets/PRs/messages arrive. SAG becomes a unified inbox for human and external-system signals. Different bridge per integration; same SAG plumbing.
+40. **Activity Journal Writer** `*` — Subscribes to `context_updated`; writes a markdown file per session summarizing what was worked on. No LLM (or optional LLM summary pass at end-of-session only).
+41. **Deadline Tracker** `*` — Reads a TODO file; fires `user_message` envelopes when items approach due dates. Lightest possible agent: ~30 lines of Python + a CLI to add deadlines.
+42. **Health Check Agent** `*` — Periodically POSTs to `/api/health` and to a few canary endpoints; opens a `command_proposed` for self-test failures so the user notices a quiet system regression.
 
 ### 4.7 Speculative / Wild (4 ideas)
 
@@ -257,6 +280,8 @@ The future session should answer these before any of the top-5 ships. Capture as
 | Q6 | Per-agent cost tracking (idea 20) — does SAG attempt to track token usage, or is that the agent's responsibility? | Defines whether SAG becomes a billing/quota surface. |
 | Q7 | Session-resume (5.5) intent extraction — which provider? Local model or always Claude/Gemini? | Cost + privacy + latency trade-off. |
 | Q8 | If SAG is extracted (Q1), what's the licensing? | Open-source strategy needed. |
+| Q9 | Should SAG ship a minimal Python "agent SDK" (`sag-agent-py`) so script-style agents register / post messages / propose mutations in ~5 lines? Or is the existing REST + X-Agent-Key surface low-friction enough? | Decides developer-experience for the intelligence-neutral agent population (§2.4). The break-even calculus for "is this worth 30 minutes of Python" only works if the API surface stays trivial. |
+| Q10 | Should the existing `agent_registry.permission_tier` be extended with a fourth tier `cron` (or `script`) that makes rule-based-agent semantics explicit (no chat input expected; periodic activation only)? Or is `read_only` / `suggest_only` / `propose_only` already enough? | Affects how the operator dashboard renders mixed AI / non-AI agent fleets. |
 
 ---
 
@@ -329,6 +354,6 @@ If the future session can only land ONE thing, the recommendation is **5.1 SAG-M
 
 ## 10. Sentence to Re-Anchor the Future Session
 
-> **SAG started as a collaboration layer for one workbench. The Checkpoint A loop showed it's actually the visual runtime layer for any agent system. The next session designs the doorway: SAG-MCP. Through it, Claude Code stops being a terminal stream and becomes a workbench you can watch, redirect, and replay.**
+> **SAG started as a collaboration layer for one workbench. Checkpoint A showed it's actually the visual runtime layer for any agent system. Checkpoint B showed it's *intelligence-neutral* — the same operator surface administers an LLM session and a 30-line Python cron with identical security, audit, and review semantics. The next session designs two doorways: SAG-MCP (Claude Code becomes a watchable, replayable workbench) and the agent SDK (every useful piece of automation the user wishes existed becomes a 30-minute build).**
 
 *End of handoff packet.*
