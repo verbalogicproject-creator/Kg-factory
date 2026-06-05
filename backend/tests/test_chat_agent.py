@@ -79,10 +79,9 @@ def test_chat_agent_persists_agent_id(client, agent_headers, tmp_db_path):
 
 
 def test_chat_agent_emits_both_event_types(client, agent_headers):
-    """One POST should produce all four frames in any order:
-       legacy bare-dict (claude_response, agent_response)
-       + envelope    (claude_response, agent_response).
-    """
+    """Stage 9 simplified: one POST produces exactly 2 envelopes, one
+    per surviving event type (claude_response + agent_response).
+    Bare-dict frames were retired in Stage 9."""
     with client.websocket_connect("/ws/collaboration") as ws:
         _ = ws.receive_json()  # initial context snapshot
         client.post(
@@ -93,13 +92,12 @@ def test_chat_agent_emits_both_event_types(client, agent_headers):
             },
             headers=agent_headers,
         )
-        frames = [ws.receive_json() for _ in range(4)]
+        frames = [ws.receive_json() for _ in range(2)]
 
-    by_event_type = {f.get("event_type") for f in frames if "event_type" in f}
-    by_legacy_type = {f.get("type") for f in frames if "event_type" not in f}
-
-    assert by_event_type == {"claude_response", "agent_response"}
-    assert by_legacy_type == {"claude_response", "agent_response"}
+    event_types = {f.get("event_type") for f in frames}
+    assert event_types == {"claude_response", "agent_response"}
+    # No bare-dict frames should arrive.
+    assert all("event_type" in f for f in frames)
 
     agent_env = next(f for f in frames if f.get("event_type") == "agent_response")
     assert agent_env["payload"]["agent_id"] == "claude-legacy"
@@ -108,10 +106,10 @@ def test_chat_agent_emits_both_event_types(client, agent_headers):
 
 
 def test_chat_claude_emits_both_event_types(client):
-    """Legacy unauth route still works and still dual-emits — Stage 7
-    routes through the same _deliver_agent_chat helper with
-    agent_id='claude-legacy'.
-    """
+    """Legacy unauth route still works and still emits both event-type
+    envelopes — Stage 7 routes through _deliver_agent_chat with
+    agent_id='claude-legacy', and Stage 9 only removed the bare-dict
+    siblings, not the dual-event-type emission."""
     with client.websocket_connect("/ws/collaboration") as ws:
         _ = ws.receive_json()
         resp = client.post(
@@ -119,11 +117,7 @@ def test_chat_claude_emits_both_event_types(client):
             json={"message": "stage7-claude-legacy"},
         )
         assert resp.status_code == 200
-        frames = [ws.receive_json() for _ in range(4)]
+        frames = [ws.receive_json() for _ in range(2)]
 
-    envelope_types = sorted(
-        f["event_type"] for f in frames if "event_type" in f
-    )
-    legacy_types = sorted(f["type"] for f in frames if "event_type" not in f)
+    envelope_types = sorted(f["event_type"] for f in frames)
     assert envelope_types == ["agent_response", "claude_response"]
-    assert legacy_types == ["agent_response", "claude_response"]

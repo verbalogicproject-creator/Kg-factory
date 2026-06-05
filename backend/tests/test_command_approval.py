@@ -149,6 +149,9 @@ def test_allowed_command_writes_audit(client, agent_headers, tmp_db_path):
 
 
 def test_command_proposed_envelope_broadcast(client, agent_headers, tmp_db_path):
+    """Stage 9: only the envelope ships now. The command_id (which didn't
+    exist at _emit_event time) is injected into the re-broadcast payload
+    by the route handler."""
     node_id = _create_seed_node(tmp_db_path)
     with client.websocket_connect("/ws/collaboration") as ws:
         _ = ws.receive_json()  # initial context
@@ -157,14 +160,12 @@ def test_command_proposed_envelope_broadcast(client, agent_headers, tmp_db_path)
             json=_payload("update_node", node_id=node_id, updates={"name": "WS"}),
             headers=agent_headers,
         )
-        legacy = ws.receive_json()
         envelope = ws.receive_json()
 
-    assert legacy["type"] == "command_proposed"
     assert envelope["event_type"] == "command_proposed"
     assert envelope["payload"]["command_type"] == "update_node"
     assert envelope["payload"]["agent_id"] == "claude-legacy"
-    assert envelope["payload"]["command_id"] == legacy["command_id"]
+    assert isinstance(envelope["payload"]["command_id"], int)
 
 
 # ─── pending list ────────────────────────────────────────────────────

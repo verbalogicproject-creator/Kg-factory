@@ -167,14 +167,16 @@ def test_post_profile_activate_404_on_unknown(client):
 
 def test_context_updated_envelope_is_filtered_under_chat_only(client):
     """End-to-end: activate chat_only, POST context with several fields,
-    confirm the broadcast envelope payload only retains user_message."""
+    confirm the broadcast envelope payload only retains user_message.
+
+    Stage 9: legacy bare-dict frames have been retired — only one
+    envelope per logical event lands on the WS now.
+    """
     with client.websocket_connect("/ws/collaboration") as ws:
         _ = ws.receive_json()  # initial context snapshot
 
-        # Activate chat_only — emits legacy + envelope profile_changed,
-        # so drain those before the test action.
+        # Activate chat_only — drain its profile_changed envelope.
         client.post("/api/profile/activate", json={"profile_name": "chat_only"})
-        _ = ws.receive_json()
         _ = ws.receive_json()
 
         client.post(
@@ -185,11 +187,7 @@ def test_context_updated_envelope_is_filtered_under_chat_only(client):
                 "panel_state": {"active_tab": "Build"},
             },
         )
-        legacy = ws.receive_json()
         envelope = ws.receive_json()
-
-        # Legacy frame stays unfiltered (it predates profile machinery).
-        assert legacy["type"] == "context_updated"
 
         # Envelope payload is filtered.
         assert envelope["event_type"] == "context_updated"

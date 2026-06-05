@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Edge, Node } from 'reactflow';
 import GraphView from './GraphView';
 import ChatPanel from './ChatPanel';
+import ProposalReviewPanel from './ProposalReviewPanel';
 import { BotIcon, XIcon } from './Icons';
 import type {
   AiProposal,
@@ -674,6 +675,11 @@ const Layout: React.FC = () => {
         </div>
         <ChatPanel context={context} onHighlightNodes={setHighlightNodes} />
       </section>
+
+      {/* Stage 9: SAG ProposalReviewPanel. Floating bottom-right dock,
+          self-hides when no proposals are pending — so it costs zero
+          visual space until an agent posts a /api/command. */}
+      <ProposalReviewPanel />
     </main>
   );
 };

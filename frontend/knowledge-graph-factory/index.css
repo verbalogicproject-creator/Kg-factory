@@ -1461,3 +1461,195 @@ textarea {
     grid-column: span 2;
   }
 }
+
+
+/* Stage 9 — SAG ProposalReviewPanel floating dock */
+.kg-review-dock {
+  position: fixed;
+  right: 1rem;
+  bottom: 5.25rem; /* sit above the kg-command-button */
+  z-index: 48;
+  max-width: min(420px, calc(100vw - 1.5rem));
+  max-height: 60vh;
+  overflow-y: auto;
+  background: rgba(15, 17, 22, 0.96);
+  color: #f4f6fb;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  box-shadow: 0 18px 32px rgba(0, 0, 0, 0.45);
+  font-size: 0.85rem;
+  backdrop-filter: blur(10px);
+}
+
+.kg-review-dock-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.kg-review-dock-header h2 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.kg-review-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  background: rgba(255, 159, 67, 0.2);
+  color: #ffb066;
+  border: 1px solid rgba(255, 159, 67, 0.35);
+}
+
+.kg-review-toggle {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: inherit;
+  padding: 0.25rem 0.7rem;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.kg-review-toggle:hover { background: rgba(255, 255, 255, 0.08); }
+
+.kg-review-list {
+  list-style: none;
+  margin: 0;
+  padding: 0.5rem 0.75rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.kg-review-row {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 10px;
+  padding: 0.6rem 0.7rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.kg-review-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.kg-review-cmd-type {
+  font-weight: 600;
+  padding: 0.1rem 0.45rem;
+  border-radius: 5px;
+  background: rgba(139, 168, 255, 0.18);
+  color: #b9caff;
+  font-size: 0.75rem;
+}
+
+.kg-review-target {
+  font-family: ui-monospace, "JetBrains Mono", "SF Mono", monospace;
+  font-size: 0.75rem;
+  color: #d6d9e2;
+  overflow-wrap: anywhere;
+}
+
+.kg-review-agent {
+  margin-left: auto;
+  font-size: 0.65rem;
+  color: #8b95ac;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.kg-review-reason {
+  margin: 0;
+  font-size: 0.75rem;
+  color: #c7cbd6;
+}
+
+.kg-review-updates {
+  margin: 0;
+  padding: 0.4rem 0.55rem;
+  background: rgba(0, 0, 0, 0.35);
+  border-radius: 6px;
+  font-size: 0.7rem;
+  font-family: ui-monospace, "JetBrains Mono", "SF Mono", monospace;
+  color: #e2e6f0;
+  max-height: 110px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.kg-review-note {
+  width: 100%;
+  padding: 0.4rem 0.55rem;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  color: inherit;
+  font-size: 0.75rem;
+}
+
+.kg-review-note:focus {
+  outline: none;
+  border-color: rgba(139, 168, 255, 0.6);
+}
+
+.kg-review-error {
+  margin: 0;
+  color: #ff8888;
+  font-size: 0.7rem;
+}
+
+.kg-review-actions {
+  display: flex;
+  gap: 0.45rem;
+}
+
+.kg-review-approve,
+.kg-review-reject {
+  flex: 1;
+  border: none;
+  padding: 0.45rem 0.55rem;
+  border-radius: 7px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  min-height: 36px;
+}
+
+.kg-review-approve {
+  background: linear-gradient(180deg, #2dd17a, #1e9d5d);
+  color: #06140e;
+}
+
+.kg-review-approve:hover { filter: brightness(1.05); }
+
+.kg-review-reject {
+  background: rgba(255, 99, 99, 0.15);
+  color: #ff8a8a;
+  border: 1px solid rgba(255, 99, 99, 0.4);
+}
+
+.kg-review-reject:hover { background: rgba(255, 99, 99, 0.22); }
+
+.kg-review-approve:disabled,
+.kg-review-reject:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+

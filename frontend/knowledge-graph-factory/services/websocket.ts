@@ -1,49 +1,17 @@
 
-import type { ApiMessage, EventEnvelope } from '../types';
+import type { EventEnvelope } from '../types';
 
-// ─── SAG WebSocket message types (Stage 4 widened) ──────────────────────
-// Backend dual-emits during the transition: a legacy bare-dict frame
-// discriminated on `type`, AND a versioned envelope frame discriminated
-// on `event_type`. Both shapes flow through the same WS connection, so
-// the discriminated union below covers both. Stage 5 starts narrowing
-// existing consumers to read `EventEnvelope` exclusively; Stage 9 drops
-// the legacy variants.
+// ─── SAG WebSocket message types (Stage 9 narrowed) ─────────────────────
+// Stage 4 introduced versioned envelopes alongside legacy bare-dict
+// frames; Stage 9 retired every legacy bare-dict broadcast EXCEPT the
+// initial connection snapshot (sent directly by the /ws/collaboration
+// endpoint on accept, not through _emit_event). So the only non-envelope
+// variant left is the bootstrap `context` frame.
 
-export type LegacyServerMessage =
-  | { type: 'context'; context: Record<string, unknown> }
-  | { type: 'context_updated'; context: Record<string, unknown> }
-  | { type: 'user_message'; message: Record<string, unknown> }
-  | {
-      type: 'claude_response';
-      message: string;
-      highlight_nodes?: string[];
-      action_required?: boolean;
-      timestamp: string;
-    }
-  | {
-      // Stage 7: provider-neutral alias for claude_response. Same shape
-      // plus an explicit agent_id. The backend dual-emits both during the
-      // transition; consumers should prefer this and Stage 9 will retire
-      // the claude_response variant.
-      type: 'agent_response';
-      agent_id: string;
-      message: string;
-      highlight_nodes?: string[];
-      action_required?: boolean;
-      timestamp: string;
-    }
-  | {
-      type: 'database_updated';
-      changes: unknown[];
-      reload_required: boolean;
-    }
-  | {
-      type: 'profile_changed';
-      active_profile: string;
-      previous: string;
-    };
+export type ServerSnapshot =
+  | { type: 'context'; context: Record<string, unknown> };
 
-export type WebSocketMessage = LegacyServerMessage | EventEnvelope;
+export type WebSocketMessage = ServerSnapshot | EventEnvelope;
 
 // Type-guard for callers that want to branch on envelope vs legacy.
 // Use: `if (isEventEnvelope(data)) { /* read data.payload */ }`.

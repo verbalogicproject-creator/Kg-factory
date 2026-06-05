@@ -849,17 +849,12 @@ async def update_context(context: ContextUpdate):
             active_profile=context.active_profile,
         )
 
-        # Stage 4: dual-emit. Legacy bare-dict frame (Stage 9 removes this);
-        # versioned envelope frame for consumers narrowed in Stage 5+.
+        # Stage 9: dual-emit retired — only the versioned envelope ships.
         envelope = collab._emit_event(
             "context_updated",
             {"context": updated},
             active_profile=context.active_profile,
         )
-        await collab.broadcast_message({
-            "type": "context_updated",
-            "context": updated,
-        })
         await collab.broadcast_message(envelope)
 
         return updated
@@ -896,17 +891,12 @@ async def send_chat_message(message: ChatMessage):
             highlight_nodes=[]
         )
 
-        # Stage 4: dual-emit. Legacy bare-dict frame (Stage 9 removes);
-        # versioned envelope frame for consumers narrowed in Stage 5+.
+        # Stage 9: dual-emit retired — only the versioned envelope ships.
         envelope = collab._emit_event(
             "user_message",
             {"message": msg},
             active_profile=(message.context or {}).get("active_profile"),
         )
-        await collab.broadcast_message({
-            "type": "user_message",
-            "message": msg
-        })
         await collab.broadcast_message(envelope)
 
         return {
@@ -956,27 +946,13 @@ async def _deliver_agent_chat(
         "timestamp": msg["timestamp"],
     }
 
-    # Legacy event type — kept until Stage 9.
+    # Stage 9: legacy bare-dict frames retired. We still emit BOTH
+    # event types (claude_response + agent_response) per Stage 7 since
+    # the deprecation of claude_response is a separate downstream cut.
     legacy_envelope = collab._emit_event("claude_response", base_payload)
-    await collab.broadcast_message({
-        "type": "claude_response",
-        "message": msg["message"],
-        "highlight_nodes": msg["highlight_nodes"],
-        "action_required": msg["action_required"],
-        "timestamp": msg["timestamp"],
-    })
     await collab.broadcast_message(legacy_envelope)
 
-    # Provider-neutral event type — the survivor.
     neutral_envelope = collab._emit_event("agent_response", base_payload)
-    await collab.broadcast_message({
-        "type": "agent_response",
-        "agent_id": agent_id,
-        "message": msg["message"],
-        "highlight_nodes": msg["highlight_nodes"],
-        "action_required": msg["action_required"],
-        "timestamp": msg["timestamp"],
-    })
     await collab.broadcast_message(neutral_envelope)
 
     return {
@@ -1115,11 +1091,7 @@ async def activate_profile(request: ProfileActivateRequest):
         },
         active_profile=request.profile_name,
     )
-    await collab.broadcast_message({
-        "type": "profile_changed",
-        "active_profile": request.profile_name,
-        "previous": previous,
-    })
+    # Stage 9: legacy bare-dict frame retired.
     await collab.broadcast_message(envelope)
     return {"active_profile": request.profile_name, "previous": previous}
 
@@ -1228,18 +1200,9 @@ async def propose_command(
             proposal_event_id=envelope["event_id"],
         )
 
-        # The envelope payload doesn't carry the command_id (it predates the
-        # row). Frontend correlates via proposal_event_id when it polls
-        # /api/commands/pending. We could add the id to a second broadcast,
-        # but the polling fallback is simpler and Stage 9's UI does both.
-        await collab.broadcast_message({
-            "type": "command_proposed",
-            "command_id": cmd_record["command_id"],
-            "agent_id": agent_id,
-            "command_type": command.command_type,
-            "node_id": command.node_id,
-            "edge_id": command.edge_id,
-        })
+        # Stage 9: legacy bare-dict frame retired. Envelope payload is
+        # re-broadcast with the command_id injected — the command_id
+        # didn't exist when _emit_event ran (envelope predates the row).
         await collab.broadcast_message({**envelope, "payload": {
             **envelope_payload,
             "command_id": cmd_record["command_id"],
@@ -1317,17 +1280,8 @@ async def _run_approved_command(cmd_row: Dict[str, Any]) -> Dict[str, Any]:
                 "reload_required": True,
             },
         )
-        await collab.broadcast_message({
-            "type": "command_executed",
-            "command_id": cmd_row["command_id"],
-            "result": result,
-        })
+        # Stage 9: legacy bare-dict frames retired; only envelopes ship.
         await collab.broadcast_message(envelope)
-        await collab.broadcast_message({
-            "type": "database_updated",
-            "changes": result.get("changes", []),
-            "reload_required": True,
-        })
         await collab.broadcast_message(db_env)
     else:
         collab.update_command_status(
@@ -1420,11 +1374,7 @@ async def reject_command(command_id: int, decision: CommandDecisionRequest):
             "note": decision.note,
         },
     )
-    await collab.broadcast_message({
-        "type": "command_rejected",
-        "command_id": command_id,
-        "note": decision.note,
-    })
+    # Stage 9: legacy bare-dict frame retired.
     await collab.broadcast_message(envelope)
 
     collab.write_audit(

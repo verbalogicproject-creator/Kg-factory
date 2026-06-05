@@ -109,6 +109,71 @@ export const activateProfile = async (
   return response.data;
 };
 
+// ─── Stage 8/9: command-proposal review flow ─────────────────────────────
+// Agents POST /api/command (X-Agent-Key required) and get back a
+// pending command_id. The frontend fetches that pending list, lets the
+// user click Approve or Reject, and the backend runs the mutation then.
+// GET /api/commands/pending requires X-Agent-Key — the UI uses the
+// bootstrap key resolved from a meta tag / env. For now the simplest
+// path is: pass the user-visible bootstrap key as a header, optional.
+
+export interface PendingCommand {
+  command_id: number;
+  command_type: string;
+  node_id: string | null;
+  edge_id: string | null;
+  updates: Record<string, unknown>;
+  reason: string | null;
+  timestamp: string;
+  agent_id: string | null;
+  active_profile: string | null;
+  proposal_event_id: string | null;
+}
+
+export interface PendingCommandsResponse {
+  commands: PendingCommand[];
+}
+
+export interface CommandDecisionResponse {
+  command_id: number;
+  status: 'executed' | 'failed' | 'rejected';
+  result?: unknown;
+}
+
+export const fetchPendingCommands = async (
+  agentKey?: string,
+): Promise<PendingCommandsResponse> => {
+  const response = await apiClient.get<PendingCommandsResponse>(
+    '/commands/pending',
+    {
+      headers: agentKey ? { 'X-Agent-Key': agentKey } : undefined,
+    },
+  );
+  return response.data;
+};
+
+export const approveCommand = async (
+  commandId: number,
+  note?: string,
+): Promise<CommandDecisionResponse> => {
+  const response = await apiClient.post<CommandDecisionResponse>(
+    `/commands/${commandId}/approve`,
+    { note: note ?? null },
+  );
+  return response.data;
+};
+
+export const rejectCommand = async (
+  commandId: number,
+  note?: string,
+): Promise<CommandDecisionResponse> => {
+  const response = await apiClient.post<CommandDecisionResponse>(
+    `/commands/${commandId}/reject`,
+    { note: note ?? null },
+  );
+  return response.data;
+};
+
 // Position Persistence API
 export interface NodePosition {
   node_id: string;
