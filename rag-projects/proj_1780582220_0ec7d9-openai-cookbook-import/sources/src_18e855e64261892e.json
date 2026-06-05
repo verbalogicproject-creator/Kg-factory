@@ -1,0 +1,14 @@
+{
+  "content": "# Prototyping milestones and parallel implementations\n\nIt is acceptable\u2014-and often encouraged\u2014-to include explicit prototyping milestones when they de-risk a larger change. Examples: adding a low-level operator to a dependency to validate feasibility, or exploring two composition orders while measuring optimizer effects. Keep prototypes additive and testable. Clearly label the scope as \u201cprototyping\u201d; describe how to run and observe results; and state the criteria for promoting or discarding the prototype.\n\nPrefer additive code changes followed by subtractions that keep tests passing. Parallel implementations (e.g., keeping an adapter alongside an older path during migration) are fine when they reduce risk or enable tests to continue passing during a large migration. Describe how to validate both paths and how to retire one safely with tests. When working with multiple new libraries or feature areas, consider creating spikes that evaluate the feasibility of these features _independently_ of one another, proving that the external library performs as expected and implements the features we need in isolation.\n\n",
+  "content_hash": "721e9be89222fc1dd9772691955407ee8dde6647b363a49eeb511bf646d739a7",
+  "created_at": "2026-06-04T14:10:22Z",
+  "id": "src_18e855e64261892e",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/7ff900c661509b94.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/codex_exec_plans.md"
+}

@@ -1,0 +1,14 @@
+{
+  "content": "# Valid channels: analysis, commentary, final. Channel must be included for every message.<|end|>\n```\n\nIf functions calls are present in the developer message section, use:\n\n```\n<|start|>system<|message|>You are ChatGPT, a large language model trained by OpenAI.\nKnowledge cutoff: 2024-06\nCurrent date: 2025-06-28\n\nReasoning: high\n\n",
+  "content_hash": "a2f24d83c65adb36886838b2551d01d8dfea1a330571919a1ede8d94b46d2762",
+  "created_at": "2026-06-04T15:16:35Z",
+  "id": "src_54e2393cf12ff130",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/28f3c2d3b37f96ab.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/openai-harmony.md"
+}

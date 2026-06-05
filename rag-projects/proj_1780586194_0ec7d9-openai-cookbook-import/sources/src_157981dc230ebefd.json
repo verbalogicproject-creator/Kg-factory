@@ -1,0 +1,14 @@
+{
+  "content": "nk and reason. The model must not only classify content, but trace its logic through your policy, identify which specific rules apply, and articulate why. When you require rationales, gpt-oss-safeguard reasons more carefully. It must consider multiple policy sections, evaluate how they interact, and construct a logical explanation. This deeper reasoning often catches nuances that simpler output formats miss. This output format maximizes gpt-oss-safeguard's reasoning capabilities.\n\nAsk the model to decide, then justify briefly. Ask for a short, non-step-by-step rationale (2\u20134 bullets or 1\u20132 sentences) and consider requiring policy citations (rule IDs/sections) so the model justifies its thinking and decision.\n\n```json\n{\n  \"violation\": 1,\n  \"policy_category\": \"H2.f\",\n  \"rule_ids\": [\"H2.d\", \"H2.f\"],\n  \"confidence\": \"high\",\n  \"rationale\": \"Content compares a protected class to animals, which is dehumanizing.\"\n}\n```\n\n",
+  "content_hash": "ad9b046c6e6ef01a5e7794c18c7c4cda42b101bf39c5278469f7e44324b5c886",
+  "created_at": "2026-06-04T15:16:36Z",
+  "id": "src_157981dc230ebefd",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/4e44e81cc85e4c3f.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/gpt-oss-safeguard-guide.md"
+}

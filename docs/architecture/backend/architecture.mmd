@@ -1,0 +1,25 @@
+flowchart TB
+  Client["Frontend / Claude scripts"] --> API["FastAPI main.py\n/api routes"]
+  Client --> WS["/ws/collaboration"]
+
+  API --> DB["database.py\nCore KG SQLite access"]
+  API --> Collab["collaboration.py\ncontext/messages/commands"]
+  API --> Intel["kg_intelligence.py\ngaps + graph RAG"]
+  API --> RagStudio["rag_studio.py\nprojects/sources/runs/runtime"]
+  API --> Providers["provider_router.py\nembedding providers"]
+
+  WS --> Collab
+  Collab --> CollabTables["collaboration_* tables"]
+  DB --> KGDB["active KG SQLite database"]
+  Intel --> KGDB
+  Intel --> EmbCache["rag_embeddings table"]
+  Intel --> Providers
+  RagStudio --> ProjectDirs["rag-projects/* bundles"]
+  RagStudio --> RuntimeLogs[".rag-runtime-logs"]
+  RagStudio --> Providers
+  RagStudio --> KGRegistry["backend/kg_databases.json"]
+  Providers --> LocalHash["local_hash"]
+  Providers --> ONNX["ONNX local models"]
+  Providers --> GGUF["llama-server HTTP embeddings"]
+  Providers --> Cloud["OpenAI/Gemini embeddings"]
+

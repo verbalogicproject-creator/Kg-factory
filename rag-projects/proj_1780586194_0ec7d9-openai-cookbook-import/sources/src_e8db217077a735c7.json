@@ -1,0 +1,14 @@
+{
+  "content": "the [full paper](https://arxiv.org/abs/2205.09712).\n\n### Least-to-most prompting\n\nIn addition to doing poorly on long reasoning chains (where selection-inference shines), chain-of-thought prompting can especially struggle when the examples are short but the task is long.\n\n#### Method\n\nLeast-to-most prompting is another technique that splits up reasoning tasks into smaller, more reliable subtasks. The idea is to elicit a subtask from the model by prompting it with something like `To solve {question}, we need to first solve: \"`. Then, with that subtask in hand, the model can generate a solution. The solution is appended to the original question and the process is repeated until a final answer is produced.\n\n[![Least-to-most prompting](/images/least-to-most_fig1.png)\n<br>Source: _Least-to-most Prompting Enables Complex Reasoning in Large Language Models_ by Denny Zhou et al. (2022)](https://arxiv.org/abs/2205.10625)\n\n#### Results\n\nWhen applied to benchmarks involving long reasoning chains using `code-davinci-002` (which is optimized for code but can still understand text), the authors measured gains as large as 16% -> 99.7%!\n\n[\n![Least-to-most prompting results on last-letter-concatena",
+  "content_hash": "2a34277cd4ac77ef58ae11cf9f185a708b3545631afba3fc4417a83134c2bcc8",
+  "created_at": "2026-06-04T15:16:39Z",
+  "id": "src_e8db217077a735c7",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/d6edcc516448bb3c.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/techniques_to_improve_reliability.md"
+}

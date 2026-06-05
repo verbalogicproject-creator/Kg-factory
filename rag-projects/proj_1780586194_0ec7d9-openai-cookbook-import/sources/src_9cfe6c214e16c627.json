@@ -1,0 +1,14 @@
+{
+  "content": " more about how OpenAI uses the internal version of gpt-oss-safeguard [here](https://openai.com/index/introducing-gpt-oss-safeguard/).\n\nLarge language models can be considered safety models in two main ways:\n\n- Fine-tuned safety models start as general reasoning models (like gpt-oss) and are trained to respond safely within user interactions.\n- Prebaked safety models (like ShieldGemma, LlamaGuard, RoGuard, etc) come with built-in definitions of what counts as \u201cunsafe\u201d and fixed policy taxonomies.\n\ngpt-oss-safeguard was purpose-built for Trust & Safety workflows and is a policy-following model that can reliably interpret and enforce **your own written standards and tell you why it made the decision it made**. The reasoning behind the model makes it well-suited for integration with a larger safety system that is rooted in auditability and customization.\n\n### How to Use gpt-oss-safeguard\n\nLike the [gpt-oss family of models](https://openai.com/open-models/), this is an open source model with open weights that you run locally or integrate into your own infrastructure. It is designed to work with the [harmony response format](https://github.com/openai/harmony). Harmony is the structured ",
+  "content_hash": "6e6f0bf7c7302615d9259dabb025579645adb654630ce90e89c26f27069f7ae9",
+  "created_at": "2026-06-04T15:16:40Z",
+  "id": "src_9cfe6c214e16c627",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/db93d222b439a5c9.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/gpt-oss-safeguard-guide.md"
+}

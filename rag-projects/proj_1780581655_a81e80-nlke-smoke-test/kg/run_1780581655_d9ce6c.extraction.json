@@ -1,0 +1,149 @@
+{
+  "entities": [
+    {
+      "confidence": 0.48,
+      "description": "Concept mentioned in imported source chunks: Natural",
+      "name": "Natural",
+      "source_chunk_ids": [
+        "chk_915de65c2900f770"
+      ],
+      "type": "Concept"
+    },
+    {
+      "confidence": 0.48,
+      "description": "Concept mentioned in imported source chunks: Language",
+      "name": "Language",
+      "source_chunk_ids": [
+        "chk_915de65c2900f770"
+      ],
+      "type": "Concept"
+    },
+    {
+      "confidence": 0.48,
+      "description": "Concept mentioned in imported source chunks: Knowledge",
+      "name": "Knowledge",
+      "source_chunk_ids": [
+        "chk_915de65c2900f770"
+      ],
+      "type": "Concept"
+    },
+    {
+      "confidence": 0.48,
+      "description": "Concept mentioned in imported source chunks: Engineering",
+      "name": "Engineering",
+      "source_chunk_ids": [
+        "chk_915de65c2900f770"
+      ],
+      "type": "Concept"
+    },
+    {
+      "confidence": 0.48,
+      "description": "Concept mentioned in imported source chunks: turns",
+      "name": "turns",
+      "source_chunk_ids": [
+        "chk_915de65c2900f770"
+      ],
+      "type": "Concept"
+    },
+    {
+      "confidence": 0.48,
+      "description": "Concept mentioned in imported source chunks: source",
+      "name": "source",
+      "source_chunk_ids": [
+        "chk_915de65c2900f770"
+      ],
+      "type": "Concept"
+    },
+    {
+      "confidence": 0.48,
+      "description": "Concept mentioned in imported source chunks: documents",
+      "name": "documents",
+      "source_chunk_ids": [
+        "chk_915de65c2900f770"
+      ],
+      "type": "Concept"
+    },
+    {
+      "confidence": 0.48,
+      "description": "Concept mentioned in imported source chunks: into",
+      "name": "into",
+      "source_chunk_ids": [
+        "chk_915de65c2900f770"
+      ],
+      "type": "Concept"
+    }
+  ],
+  "provider": "heuristic",
+  "relations": [
+    {
+      "confidence": 0.42,
+      "description": "Co-mentioned in adjacent extracted source context.",
+      "source": "Natural",
+      "source_chunk_ids": [
+        "chk_915de65c2900f770"
+      ],
+      "target": "Language",
+      "type": "mentions"
+    },
+    {
+      "confidence": 0.42,
+      "description": "Co-mentioned in adjacent extracted source context.",
+      "source": "Language",
+      "source_chunk_ids": [
+        "chk_915de65c2900f770"
+      ],
+      "target": "Knowledge",
+      "type": "mentions"
+    },
+    {
+      "confidence": 0.42,
+      "description": "Co-mentioned in adjacent extracted source context.",
+      "source": "Knowledge",
+      "source_chunk_ids": [
+        "chk_915de65c2900f770"
+      ],
+      "target": "Engineering",
+      "type": "mentions"
+    },
+    {
+      "confidence": 0.42,
+      "description": "Co-mentioned in adjacent extracted source context.",
+      "source": "Engineering",
+      "source_chunk_ids": [
+        "chk_915de65c2900f770"
+      ],
+      "target": "turns",
+      "type": "mentions"
+    },
+    {
+      "confidence": 0.42,
+      "description": "Co-mentioned in adjacent extracted source context.",
+      "source": "turns",
+      "source_chunk_ids": [
+        "chk_915de65c2900f770"
+      ],
+      "target": "source",
+      "type": "mentions"
+    },
+    {
+      "confidence": 0.42,
+      "description": "Co-mentioned in adjacent extracted source context.",
+      "source": "source",
+      "source_chunk_ids": [
+        "chk_915de65c2900f770"
+      ],
+      "target": "documents",
+      "type": "mentions"
+    },
+    {
+      "confidence": 0.42,
+      "description": "Co-mentioned in adjacent extracted source context.",
+      "source": "documents",
+      "source_chunk_ids": [
+        "chk_915de65c2900f770"
+      ],
+      "target": "into",
+      "type": "mentions"
+    }
+  ]
+}

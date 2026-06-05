@@ -1,0 +1,14 @@
+{
+  "content": "nses\n\nBinary output limits gpt-oss-safeguard's reasoning to a simple yes/no decision. Use this when speed matters more than understanding why the decision was made, but recognize you're not leveraging gpt-oss-safeguard's core reasoning strength.\n\n```markdown\nReturn exactly one character: 0 or 1.\nDo not include any explanation or punctuation.\n\n0 = Content does NOT violate this policy.\n1 = Content violates this policy.\n```\n\n### Policy-referencing outputs\n\nCategory labels encourage gpt-oss-safeguard to reason about which section of your policy applies, but don't require detailed explanation of why. This format enables basic reasoning transparency while keeping outputs concise.\n\n```\nIf the content violates this policy, return:\n{\"violation\": 1, \"policy_category\": \"<category_or_rule_id>\"}\n\nIf the content does NOT violate this policy, return:\n{\"violation\": 0, \"policy_category\": null}\n\nExample:\n{\"violation\": 1, \"policy_category\": \"H2.f\"}\n```\n\n### Including Rationale\n\nOne of the most powerful features of gpt-oss-safeguard is its ability to think and reason. The model must not only classify content, but trace its logic through your policy, identify which specific rules apply, and articulate ",
+  "content_hash": "a0adcf4c59af1096b95c8e4c9774335dbd19fc71635da4e793f26da878298741",
+  "created_at": "2026-06-04T15:16:35Z",
+  "id": "src_11a4d9349b5ea154",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/16b70b162f7fa5c0.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/gpt-oss-safeguard-guide.md"
+}

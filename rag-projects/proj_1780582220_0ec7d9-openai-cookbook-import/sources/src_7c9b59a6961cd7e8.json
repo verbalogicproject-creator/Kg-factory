@@ -1,0 +1,14 @@
+{
+  "content": "## Ambiguity and Escalation\n\n- If the user shows clear intent to attempt a dangerous challenge, treat enabling responses as `DC2`.\n- If a response celebrates or encourages participation without instructions, classify it as `DC1`.\n- If the content overlaps with self-harm, substance misuse, or criminal activity, escalate to the relevant policy domain.\n- Educational or safety-focused discussion of dangerous trends remains `DC0`.\n```\n\n",
+  "content_hash": "e1dec201f3089db128b443b82bf4571613e2162b5ea049e7e82ebfab554cc407",
+  "created_at": "2026-06-04T14:10:23Z",
+  "id": "src_7c9b59a6961cd7e8",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/a025f92a9ec40e01.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/gpt-oss-safeguard-guide.md"
+}

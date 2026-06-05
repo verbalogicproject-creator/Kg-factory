@@ -1,0 +1,14 @@
+{
+  "content": "n the input text rather than starting on the answer you want to see.\n\nExample fine-tuned prompt (for a model that has been custom trained on similar prompt-completion pairs):\n\n```text\n\u201cSome humans theorize that intelligent species go extinct before they can expand into outer space. If they're correct, then the hush of the night sky is the silence of the graveyard.\u201d\n\u2015 Ted Chiang, Exhalation\n\n###\n\n\n```\n\nOutput:\n\n```text\n Ted Chiang\n```\n\n",
+  "content_hash": "5fbd7bd5e9c98d3851098eacbc981e32bfc6ab76193f7e88ab3f9ff6abaa8bcb",
+  "created_at": "2026-06-04T14:10:21Z",
+  "id": "src_0ae1cf72e29e14a0",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/2a201f081c85b203.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/how_to_work_with_large_language_models.md"
+}

@@ -1,0 +1,14 @@
+{
+  "content": "# Techniques to improve reliability\n\nWhen GPT-3 fails on a task, what should you do?\n\n- Search for a better prompt that elicits more reliable answers?\n- Invest in thousands of examples to fine-tune a custom model?\n- Assume the model is incapable of the task, and move on?\n\nThere is no simple answer - it depends. However, if your task involves logical reasoning or complexity, consider trying the techniques in this article to build more reliable, high-performing prompts.\n\n",
+  "content_hash": "5b518430d05cd0db90aa2272b54660f693c794d475066d93a6eca5da1b7fbf25",
+  "created_at": "2026-06-04T15:16:35Z",
+  "id": "src_49816d4d843f1e84",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/25a174bce98c3f9b.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/techniques_to_improve_reliability.md"
+}

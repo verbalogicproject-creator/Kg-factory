@@ -1,0 +1,14 @@
+{
+  "content": "## shopping_list\n\n{\"properties\":{\"items\":{\"type\":\"array\",\"description\":\"entries on the shopping list\",\"items\":{\"type\":\"string\"}}},\"type\":\"object\"}<|end|><|start|>user<|message|>I need to buy coffee, soda and eggs<|end|><|start|>assistant\n\n```\n\nThis prompt alone will, however, only influence the model\u2019s behavior but doesn\u2019t guarantee the full adherence to the schema. For this you still need to construct your own grammar and enforce the schema during sampling.\n\n### Built-in tools\n\nDuring the training of the `gpt-oss` models, they were trained with two common tools to browse for information and execute python code to improve its results.\n\nIf you are trying to build this functionality, you should use the format below to improve reliability and accuracy.\n\nThese tools should be defined in the [system message](#system-message-format) not in the developer message by adding a `# Tools` section.\n\n#### Browser tool\n\nTo define the browser tool add it to the system prompt section:\n\n```\n<|start|>system<|message|>You are ChatGPT, a large language model trained by OpenAI.\nKnowledge cutoff: 2024-06\nCurrent date: 2025-06-28\n\nReasoning: high\n\n",
+  "content_hash": "b8679cbf7815496ec1b626d3567dd7cf3e54c6d98f30e754500460a173fd3561",
+  "created_at": "2026-06-04T14:10:23Z",
+  "id": "src_1ee24d53ab5dcf9d",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/be898d49a0d8f4f2.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/openai-harmony.md"
+}

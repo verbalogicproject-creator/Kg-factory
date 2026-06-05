@@ -1,0 +1,14 @@
+{
+  "content": "## python\n\nUse this tool to execute Python code in your chain of thought. The code will not be shown to the user. This tool should be used for internal reasoning, but not for code that is intended to be visible to the user (e.g. when creating plots, tables, or files).\n\nWhen you send a message containing Python code to python, it will be executed in a stateful Jupyter notebook environment. python will respond with the output of the execution or time out after 120.0 seconds. The drive at '/mnt/data' can be used to save and persist user files. Internet access for this session is UNKNOWN. Depends on the cluster.\n\n",
+  "content_hash": "973218b1c685b1da9ce25058eb5c715d7ea8215bca21d4c681984656e8be035a",
+  "created_at": "2026-06-04T14:10:24Z",
+  "id": "src_bfbcd41e15a677d4",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/e2cd0856769824e4.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/openai-harmony.md"
+}

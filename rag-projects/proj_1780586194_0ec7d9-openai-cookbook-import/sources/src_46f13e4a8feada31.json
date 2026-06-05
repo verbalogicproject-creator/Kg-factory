@@ -1,0 +1,14 @@
+{
+  "content": "## How large language models work\n\n[Large language models][Large language models Blog Post] are functions that map text to text. Given an input string of text, a large language model predicts the text that should come next.\n\nThe magic of large language models is that by being trained to minimize this prediction error over vast quantities of text, the models end up learning concepts useful for these predictions. For example, they learn:\n\n- how to spell\n- how grammar works\n- how to paraphrase\n- how to answer questions\n- how to hold a conversation\n- how to write in many languages\n- how to code\n- etc.\n\nThey do this by \u201creading\u201d a large amount of existing text and learning how words tend to appear in context with other words, and uses what it has learned to predict the next most likely word that might appear in response to a user request, and each subsequent word after that.\n\nGPT-3 and GPT-4 power [many software products][OpenAI Customer Stories], including productivity apps, education apps, games, and more.\n\n",
+  "content_hash": "403e7e71d8148c6354157fb7f11e8108aa743583102d57f730841eddc97ed8c7",
+  "created_at": "2026-06-04T15:16:39Z",
+  "id": "src_46f13e4a8feada31",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/cc7c659f4fd61663.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/how_to_work_with_large_language_models.md"
+}

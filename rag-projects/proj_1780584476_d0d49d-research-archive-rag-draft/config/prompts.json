@@ -1,0 +1,3 @@
+{
+  "extract_entities_relations": "Extract entities and relationships as strict JSON using the configured schema."
+}

@@ -1,0 +1,14 @@
+{
+  "content": "al tools, it's important to understand the permissions it has to take actions on these tools, and how those permissions change as we share our agent for other teammates to use.\n\nNote that connector actions can be enforced at the workspace level by admins. For example, an admin can enforce that workspace agents can only take read actions, but not write actions, for the SharePoint connector.\n\nWe can click into each connector to view and change its permissions.\n\nFor the **Google Calendar** connection, we'll use *End-user account*. What this means is that each person who is using the agent will need to authenticate with their own google calendar, and the agent will access their individual meetings.\n\n<p align=\"center\">\n  <img src=\"https://cdn.openai.com/cookbook/chatgpt-agents-sales-meeting-prep/img2.png\" alt=\"End-user auth for Google Calendar\" width=\"60%\" />\n</p>\n\nFor Google Calendar, we just need to view upcoming meetings and attendees, so we'll only enable read actions. We can also enforce permissions more granularly, by selecting individual actions to enable or disable.\n\n<p align=\"center\">\n  <img src=\"https://cdn.openai.com/cookbook/chatgpt-agents-sales-meeting-prep/img3.png\" alt=\"R",
+  "content_hash": "c831b2bcd2d0b390bd937b81ea61c6508b1af658b2412c92d7f89d7d850a7871",
+  "created_at": "2026-06-04T15:16:34Z",
+  "id": "src_6e47915c24f1b464",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/0230769302cf639c.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/chatgpt-agents-sales-meeting-prep.md"
+}

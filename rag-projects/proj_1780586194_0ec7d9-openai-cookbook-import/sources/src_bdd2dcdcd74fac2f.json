@@ -1,0 +1,14 @@
+{
+  "content": "rompting substantially improved performance relative to chain-of-thought prompting on the bAbi and Proof Writer benchmark tasks (both of which require longer sequences of reasoning steps). The best performance they achieved combined both selection-inference prompting with fine-tuning.\n\n[![Selection-inference prompting](/images/selection-inference_fig4.png)\n<br>Source: _Selection-Inference: Exploiting Large Language Models for Interpretable Logical Reasoning_ by Antonia Creswell et al. (2022)](https://arxiv.org/abs/2205.09712)\n\n#### Implications\n\nAlthough the gains on these benchmarks were large, these benchmarks were specifically chosen because they required longer sequences of reasoning. On problems that don't require reasoning with many steps, the gains are likely smaller.\n\nThe results highlight a couple of general lessons for working with large language models. One, splitting up complex tasks into smaller tasks is a great way to improve reliability and performance; the more atomic the task, the less room there is for the model to err. Two, getting maximum performance often means combining fine-tuning with whatever approach you've chosen.\n\nTo learn more, read the [full paper](htt",
+  "content_hash": "06bed85be5fd24af29921797bf9541401616925cf8190050fa7c71938c5afb97",
+  "created_at": "2026-06-04T15:16:37Z",
+  "id": "src_bdd2dcdcd74fac2f",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/7e5e282ebd51ed63.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/techniques_to_improve_reliability.md"
+}

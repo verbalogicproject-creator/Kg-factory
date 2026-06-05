@@ -1,0 +1,14 @@
+{
+  "content": "## Integrating gpt-oss-safeguard with ROOST\u2019s Tools\n\n### Osprey\n\n[Osprey](https://github.com/roostorg/osprey) is ROOST\u2019s open-source rules engine and investigation framework. It evaluates real-time events against configurable logic trees and dispatches actions you define. Rules alone handle deterministic cases well (e.g., keyword matches, metadata thresholds), but they can struggle with satire, coded language, or nuanced policy boundaries. By integrating gpt-oss-safeguard, Osprey can:\n\n- **Add contextual reasoning**: gpt-oss-safeguard interprets edge cases that simple conditions cannot.\n- **Enforce policies directly**: gpt-oss-safeguard reads and applies your written policy text, ensuring consistency with human moderation.\n- **Maintain auditability**: Osprey logs which rule called gpt-oss-safeguard, which policy category was returned, and the model\u2019s rationale.\n- **Blend automation and human oversight**: deterministic rules trigger fast actions; gpt-oss-safeguard handles reasoning before escalation to manual review in other tools\n\ngpt-oss-safeguard should not be called on every event. It can instead be a plugin that can be called only when there are ambiguous cases that need the po",
+  "content_hash": "9755da299375b329903f400647213e7eaf4629ea1623ae2c2a647073045c2a2f",
+  "created_at": "2026-06-04T15:16:38Z",
+  "id": "src_022ed5d85c29010c",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/b7b93dfc0c5bc054.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/gpt-oss-safeguard-guide.md"
+}

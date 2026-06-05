@@ -1,0 +1,14 @@
+{
+  "content": "# Valid channels: analysis, commentary, final. Channel must be included for every message.\nCalls to these tools must go to the commentary channel: 'functions'.<|end|>\n```\n\n### Developer message format\n\nThe developer message represents what is commonly considered the \u201csystem prompt\u201d. It contains the instructions that are provided to the model and optionally a list of [function tools](#function-calling) available for use or the output format you want the model to adhere to for [structured outputs](#structured-output).\n\nIf you are not using function tool calling your developer message would just look like this:\n\n```\n<|start|>developer<|message|># Instructions\n\n{instructions}<|end|>\n```\n\nWhere `{instructions}` is replaced with your \u201csystem prompt\u201d.\n\nFor defining function calling tools, [check out the dedicated section](#function-calling).  \nFor defining an output format to be used in structured outputs, [check out this section of the guide](#structured-output).\n\n### Reasoning\n\nThe gpt-oss models are reasoning models. By default, the model will do medium level reasoning. To control the reasoning you can specify in the [system message](#system-message-format) the reasoning level as `low`",
+  "content_hash": "e7f90caaf2ae9fc2a029b2cdb5b411ed14929f241cb115402e3eee20dcdb1d07",
+  "created_at": "2026-06-04T14:10:23Z",
+  "id": "src_55065a8c5ca542ac",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/c03445da753c3b78.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/openai-harmony.md"
+}

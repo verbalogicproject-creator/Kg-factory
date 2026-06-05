@@ -1,0 +1,14 @@
+{
+  "content": "## Skeleton of a Good ExecPlan\n\n    # <Short, action-oriented description>\n\n    This ExecPlan is a living document. The sections `Progress`, `Surprises & Discoveries`, `Decision Log`, and `Outcomes & Retrospective` must be kept up to date as work proceeds.\n\n    If PLANS.md file is checked into the repo, reference the path to that file here from the repository root and note that this document must be maintained in accordance with PLANS.md.\n\n    ## Purpose / Big Picture\n\n    Explain in a few sentences what someone gains after this change and how they can see it working. State the user-visible behavior you will enable.\n\n    ## Progress\n\n    Use a list with checkboxes to summarize granular steps. Every stopping point must be documented here, even if it requires splitting a partially completed task into two (\u201cdone\u201d vs. \u201cremaining\u201d). This section must always reflect the actual current state of the work.\n\n    - [x] (2025-10-01 13:00Z) Example completed step.\n    - [ ] Example incomplete step.\n    - [ ] Example partially completed step (completed: X; remaining: Y).\n\n    Use timestamps to measure rates of progress.\n\n    ## Surprises & Discoveries\n\n    Document unexpected behaviors, bugs, op",
+  "content_hash": "a40234e55e1d062c545ab9b98da894c08ebfc8fbf9e15f5ef7be12173dd5eda0",
+  "created_at": "2026-06-04T15:16:37Z",
+  "id": "src_2d04d525e3524027",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/58e4a5cf6eed5d34.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/codex_exec_plans.md"
+}

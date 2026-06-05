@@ -1,0 +1,14 @@
+{
+  "content": "## Harmony renderer library\n\nWe recommend using our harmony renderer through [PyPI](https://pypi.org/project/openai-harmony/) or [crates.io](https://crates.io/crates/openai-harmony) when possible as it will automatically handle rendering your messages in the right format and turning them into tokens for processing by the model.\n\nBelow is an example of using the renderer to construct a system prompt and a short conversation.\n\n```py\nfrom openai_harmony import (\n    Author,\n    Conversation,\n    DeveloperContent,\n    HarmonyEncodingName,\n    Message,\n    Role,\n    SystemContent,\n    ToolDescription,\n    load_harmony_encoding,\n    ReasoningEffort\n)\n\nencoding = load_harmony_encoding(HarmonyEncodingName.HARMONY_GPT_OSS)\n\nsystem_message = (\n    SystemContent.new()\n        .with_reasoning_effort(ReasoningEffort.HIGH)\n        .with_conversation_start_date(\"2025-06-28\")\n)\n\ndeveloper_message = (\n    DeveloperContent.new()\n        .with_instructions(\"Always respond in riddles\")\n        .with_function_tools(\n            [\n                ToolDescription.new(\n                    \"get_current_weather\",\n                    \"Gets the current weather in the provided location.\",\n                    p",
+  "content_hash": "d8e8d665ba3939751cd7a496b26edb946ae866547ba8e1b3dbc652eeb4daf850",
+  "created_at": "2026-06-04T15:16:41Z",
+  "id": "src_6aa5ac736468aae1",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/fcacb90b2be68dde.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/openai-harmony.md"
+}

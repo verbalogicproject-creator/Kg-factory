@@ -1,0 +1,14 @@
+{
+  "content": "## Code Capabilities\n\nLarge language models aren't only great at text - they can be great at code too. OpenAI's [GPT-4][GPT-4 and GPT-4 Turbo] model is a prime example.\n\nGPT-4 powers [numerous innovative products][OpenAI Customer Stories], including:\n\n- [GitHub Copilot] (autocompletes code in Visual Studio and other IDEs)\n- [Replit](https://replit.com/) (can complete, explain, edit and generate code)\n- [Cursor](https://cursor.sh/) (build software faster in an editor designed for pair-programming with AI)\n\nGPT-4 is more advanced than previous models like `gpt-3.5-turbo-instruct`. But, to get the best out of GPT-4 for coding tasks, it's still important to give clear and specific instructions. As a result, designing good prompts can take more care.\n\n### More prompt advice\n\nFor more prompt examples, visit [OpenAI Examples][OpenAI Examples].\n\nIn general, the input prompt is the best lever for improving model outputs. You can try tricks like:\n\n- **Be more specific** E.g., if you want the output to be a comma separated list, ask it to return a comma separated list. If you want it to say \"I don't know\" when it doesn't know the answer, tell it 'Say \"I don't know\" if you do not know the answ",
+  "content_hash": "f3a26d7415d8cfb15054e4e5ae5736ef32d0fdb2fcc565e8cad639ca2ce1c574",
+  "created_at": "2026-06-04T14:10:23Z",
+  "id": "src_a1ca67df690f4120",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/d5b5d72ae17ac91a.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/how_to_work_with_large_language_models.md"
+}

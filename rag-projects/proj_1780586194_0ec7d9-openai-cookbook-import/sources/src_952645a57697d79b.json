@@ -1,0 +1,14 @@
+{
+  "content": "ction without `id` to scroll to a new location of an opened page.\ntype open = (_: {\nid?: number | string, // default: -1\ncursor?: number, // default: -1\nloc?: number, // default: -1\nnum_lines?: number, // default: -1\nview_source?: boolean, // default: false\nsource?: string,\n}) => any;\n\n// Finds exact matches of `pattern` in the current page, or the page given by `cursor`.\ntype find = (_: {\npattern: string,\ncursor?: number, // default: -1\n}) => any;\n\n} // namespace browser\n\n",
+  "content_hash": "727af569bd2ed02b13bba86145a39b28dd35ea387cf9e609f2e02691c6dc22d0",
+  "created_at": "2026-06-04T15:16:38Z",
+  "id": "src_952645a57697d79b",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/aff6372ad6861ca5.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/openai-harmony.md"
+}

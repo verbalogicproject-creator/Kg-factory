@@ -1,0 +1,11 @@
+{
+  "chunks": 1,
+  "embedding_provider": "local_hash",
+  "entities": 8,
+  "extraction_provider": "heuristic",
+  "patches": 15,
+  "proposal_id": "prop_69601a6f3b7740919807c793f3feca87",
+  "relations": 7,
+  "sources": 1,
+  "vectors": 1
+}

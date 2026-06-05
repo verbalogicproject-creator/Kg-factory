@@ -1,0 +1,14 @@
+{
+  "content": "## Building your agent\n\nThe conversational agent builder is the fastest way to start. It can draft the agent profile, choose apps, generate a skill, write instructions, and prepare a draft agent that you can test in Preview. We'll use that flow here, then review each piece step by step so you can refine the agent later.\n\nNote that if you want inspiration on work to automate, you can start from pre-built agent templates including a Chief of Staff, Data Analysis, and Customer Support agents.\n\n<p align=\"center\">\n  <img src=\"https://cdn.openai.com/cookbook/chatgpt-agents-sales-meeting-prep/img0.png\" alt=\"Build a new agent\" width=\"80%\" />\n</p>\n\n### 1. Describe your workflow\n\nWe'll enter the following text into the agent builder:\n\n```text\nCreate an agent to help with sales meeting prep. The agent should check my Google Calendar for tomorrow's customer meetings. Exclude internal-only meetings and skip events with no external attendees.\n\nFor each customer meeting, pull recent notes and feedback from SharePoint, then search the web for any relevant company news from the last 30 days. Then write a 2-3 page meeting brief. Save the meeting brief as a SharePoint doc.\n\nThen, send me an email wit",
+  "content_hash": "8456342d8021e07032641a23e9ddff8df1eb5ab8c8ddf871fb619baec6d8e64f",
+  "created_at": "2026-06-04T15:16:36Z",
+  "id": "src_da0191050c92a94d",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/442cdc1a5eae3eed.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/chatgpt-agents-sales-meeting-prep.md"
+}

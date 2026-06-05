@@ -1,0 +1,25 @@
+flowchart LR
+  App["App.tsx"] --> Layout["Layout.tsx\nTask shell + state owner"]
+  Layout --> Build["Build task\nRAG Studio cards"]
+  Layout --> Graph["Graph task\nGraphView"]
+  Layout --> Query["Query task\nRAG query workspace"]
+  Layout --> Review["Review task\nProposal + gaps workspace"]
+  Layout --> More["More task\nruntime/db/workflow"]
+  Layout --> Inspector["Responsive inspector\nbottom sheet / right drawer"]
+  Layout --> Command["Command sheet\nChatPanel"]
+
+  Graph --> ReactFlow["React Flow canvas"]
+  Command --> WS["/ws/collaboration"]
+  Command --> ChatApi["/api/chat\n/api/messages\n/api/edges/suggest\n/api/edges/analyze"]
+  Build --> RagApi["/api/rag/*\n/api/kg/databases\n/api/ai/proposals"]
+  Query --> QueryApi["/api/rag/query"]
+  Review --> ReviewApi["/api/ai/proposals/*\n/api/gaps/analyze"]
+  More --> RuntimeApi["/api/rag/runtime/*\n/api/workflows\n/api/selections"]
+
+  RagApi --> Backend["FastAPI backend"]
+  QueryApi --> Backend
+  ReviewApi --> Backend
+  RuntimeApi --> Backend
+  ChatApi --> Backend
+  WS --> Backend
+

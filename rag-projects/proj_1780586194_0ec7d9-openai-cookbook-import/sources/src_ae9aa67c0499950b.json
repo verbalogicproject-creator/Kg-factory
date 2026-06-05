@@ -1,0 +1,14 @@
+{
+  "content": "## How to use ExecPlans and PLANS.md\n\nWhen authoring an executable specification (ExecPlan), follow PLANS.md _to the letter_. If it is not in your context, refresh your memory by reading the entire PLANS.md file. Be thorough in reading (and re-reading) source material to produce an accurate specification. When creating a spec, start from the skeleton and flesh it out as you do your research.\n\nWhen implementing an executable specification (ExecPlan), do not prompt the user for \"next steps\"; simply proceed to the next milestone. Keep all sections up to date, add or split entries in the list at every stopping point to affirmatively state the progress made and next steps. Resolve ambiguities autonomously, and commit frequently.\n\nWhen discussing an executable specification (ExecPlan), record decisions in a log in the spec for posterity; it should be unambiguously clear why any change to the specification was made. ExecPlans are living documents, and it should always be possible to restart from _only_ the ExecPlan and no other work.\n\nWhen researching a design with challenging requirements or significant unknowns, use milestones to implement proof of concepts, \"toy implementations\", etc.,",
+  "content_hash": "a548054730e047b71353dc48ff869a9e39ef673d693830f6cf05318e617cd7a9",
+  "created_at": "2026-06-04T15:16:37Z",
+  "id": "src_ae9aa67c0499950b",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/65d201e529e0c6d4.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/codex_exec_plans.md"
+}

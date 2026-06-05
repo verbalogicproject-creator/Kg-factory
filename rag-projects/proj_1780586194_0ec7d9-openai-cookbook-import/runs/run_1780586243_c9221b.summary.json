@@ -1,0 +1,11 @@
+{
+  "chunks": 190,
+  "embedding_provider": "onnx_embeddinggemma",
+  "entities": 8,
+  "extraction_provider": "gemini",
+  "patches": 12,
+  "proposal_id": "prop_9db6f2f75ad84ea5b6d66ee70f75f6ea",
+  "relations": 4,
+  "sources": 190,
+  "vectors": 190
+}

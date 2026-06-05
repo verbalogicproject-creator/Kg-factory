@@ -1,0 +1,14 @@
+{
+  "content": "evant company news from the last 30 days. Then write a 2-3 page meeting brief. Save the meeting brief as a SharePoint doc.\n\nThen, send me an email with a daily summary of my upcoming meetings, with a link to the full brief.\n```\n\nYou'll see the assistant create a plan for building the agent, then starting to build each component step-by-step. The first draft should give you a working agent with a name, description, instructions, and a set of connected apps.\n\n<p align=\"center\">\n  <img src=\"https://cdn.openai.com/cookbook/chatgpt-agents-sales-meeting-prep/img1-v2.png\" alt=\"Agent builder in progress\" width=\"80%\" />\n</p>\n\nIf you don't have the required apps already configured, the agent builder will walk you through the configuration steps. If an app is unavailable, you can adjust scope - for example if you don't have Slack enabled, you can instruct your agent to send you an email with your sales meeting doc instead.\n\n### 2. Review and configure your apps\n\nNow we'll review the configurations of our apps. Because our agent can access external tools, it's important to understand the permissions it has to take actions on these tools, and how those permissions change as we share our agent f",
+  "content_hash": "c73b1d5226c8c3ac92d4af2ce4e9c9ba0d181f52d478a528f6d6195a6f03d673",
+  "created_at": "2026-06-04T14:10:20Z",
+  "id": "src_8a3dc56f3da77470",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/1fa774aa52940a32.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/chatgpt-agents-sales-meeting-prep.md"
+}

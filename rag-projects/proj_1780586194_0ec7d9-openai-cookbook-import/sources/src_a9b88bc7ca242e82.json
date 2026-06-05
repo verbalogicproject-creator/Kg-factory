@@ -1,0 +1,14 @@
+{
+  "content": "g the final answer, or `<|call|>` indicating that a tool call needs to be performed. In either way this indicates that you should stop inference.\n\n#### Example output\n\n```\n<|channel|>analysis<|message|>User asks: \"What is 2 + 2?\" Simple arithmetic. Provide answer.<|end|>\n<|start|>assistant<|channel|>final<|message|>2 + 2 = 4.<|return|>\n```\n\nThe `final` channel will contain the answer to your user\u2019s request. Check out the [reasoning section](#reasoning) for more details on the chain-of-thought.\n\n**Implementation note:** `<|return|>` is a decode-time stop token only. When you add the assistant\u2019s generated reply to conversation history for the next turn, replace the trailing `<|return|>` with `<|end|>` so that stored messages are fully formed as `<|start|>{header}<|message|>{content}<|end|>`. Prior messages in prompts should therefore end with `<|end|>`. For supervised targets/training examples, ending with `<|return|>` is appropriate; for persisted history, normalize to `<|end|>`.\n\n### System message format\n\nThe system message is used to provide general information to the system. This is different to what might be considered the \u201csystem prompt\u201d in other prompt formats. For that, chec",
+  "content_hash": "827c9d724decc239aaa5d11ce762f4aa9519c533315417e95586a434557a9360",
+  "created_at": "2026-06-04T15:16:36Z",
+  "id": "src_a9b88bc7ca242e82",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/2ba582e55b3bf44e.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/openai-harmony.md"
+}

@@ -1,0 +1,14 @@
+{
+  "content": "rr. Two, getting maximum performance often means combining fine-tuning with whatever approach you've chosen.\n\nTo learn more, read the [full paper](https://arxiv.org/abs/2205.09712).\n\n### Faithful reasoning architecture\n\nA few months after publishing the selection-inference prompting technique, the authors extended the technique in a follow-up paper, with ideas for:\n\n- figuring out when the selection-inference cycle should stop or continue\n- adding a value function to help search over multiple reasoning paths\n- reducing hallucination of fake facts by fine-tuning a model to reason about sentence labels (e.g., sen1) rather than writing out the sentences themselves\n\n#### Method\n\nIn the original selection-inference technique, specialized 'selection' and 'inference' prompts are alternated to select facts and make inferences from those facts, combining to generate a sequence of reasoning steps.\n\nThe authors extend this technique with two additional components.\n\nFirst, the authors add a 'halter' model that, after each inference step, is asked whether the inferences thus far are sufficient to answer the question. If yes, then the model generates a final answer.\n\nThe halter models brings a c",
+  "content_hash": "3497fc3ab39b4463b34f1f63db3b20ae4a11405063f92aad63bf7ab76622400a",
+  "created_at": "2026-06-04T15:16:39Z",
+  "id": "src_36e55e9e64eafd9c",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/cffac422529c0fbb.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/techniques_to_improve_reliability.md"
+}

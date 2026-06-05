@@ -1,0 +1,14 @@
+{
+  "content": "ar, Gmail, and SharePoint in workspace app settings.\n4. **[optional] Slack is approved for the workspace.** Only required if you want to interact with your agent through Slack. Enterprise admins need to enable the \"workspace agents for Slack\" app and grant access to users or groups with RBAC. Your Slack workspace must also allow the ChatGPT Agents app for Slack.\n\n",
+  "content_hash": "3fe8768bb91e000d9eaafa4166138db196261cdf536f10dfe6ca65b0e51d1d9c",
+  "created_at": "2026-06-04T14:10:20Z",
+  "id": "src_b3f9403107d05810",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/08f00d23d414bd56.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/chatgpt-agents-sales-meeting-prep.md"
+}

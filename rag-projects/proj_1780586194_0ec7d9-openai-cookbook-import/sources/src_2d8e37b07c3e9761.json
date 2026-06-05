@@ -1,0 +1,14 @@
+{
+  "content": "e un fen\u00f3meno f\u00edsico o natural, de ocurrencia en forma aleatoria o condicional.\n\"\"\"\n\nSummary:\n```\n\n```gpt-3.5-turbo-instruct\nThe text explains that statistics is a science that studies the variability, collection, organization, analysis, interpretation, and presentation of data, as well as the random process that generates them following the laws of probability.\n```\n\nHowever, if we first ask the model to identify the language of the text, and then summarize the text, it becomes more reliable:\n\n```gpt-3.5-turbo-instruct\nFirst, identify the language of the text. Second, summarize the text using the original language of the text. The summary should be one sentence long.\n\nText:\n\"\"\"\nLa estad\u00edstica (la forma femenina del t\u00e9rmino alem\u00e1n Statistik, derivado a su vez del italiano statista, \"hombre de Estado\")\u200b es una ciencia que estudia la variabilidad, colecci\u00f3n, organizaci\u00f3n, an\u00e1lisis, interpretaci\u00f3n, y presentaci\u00f3n de los datos, as\u00ed como el proceso aleatorio que los genera siguiendo las leyes de la probabilidad.\u200b La estad\u00edstica es una ciencia formal deductiva, con un conocimiento propio, din\u00e1mico y en continuo desarrollo obtenido a trav\u00e9s del m\u00e9todo cient\u00edfico formal. En ocasiones, las c",
+  "content_hash": "aa616114af73deabb74856ab1213b685ace4bdb007d693c12c0ecd4fa7a5e897",
+  "created_at": "2026-06-04T15:16:37Z",
+  "id": "src_2d8e37b07c3e9761",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/87dda960cb6975b9.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/techniques_to_improve_reliability.md"
+}

@@ -1,0 +1,14 @@
+{
+  "content": "penai.com/index/gpt-oss-model-card/).\n\n#### Handling reasoning output in subsequent sampling\n\nIn general, you should drop any previous CoT content on subsequent sampling if the responses by the assistant ended in a message to the `final` channel. Meaning if our first input was this:\n\n```\n<|start|>user<|message|>What is 2 + 2?<|end|>\n<|start|>assistant\n```\n\nand resulted in the output:\n\n```\n<|channel|>analysis<|message|>User asks: \"What is 2 + 2?\" Simple arithmetic. Provide answer.<|end|>\n<|start|>assistant<|channel|>final<|message|>2 + 2 = 4.<|return|>\n```\n\nFor the model to work properly, the input for the next sampling should be\n\n```\n<|start|>user<|message|>What is 2 + 2?<|end|>\n<|start|>assistant<|channel|>final<|message|>2 + 2 = 4.<|end|>\n<|start|>user<|message|>What about 9 / 2?<|end|>\n<|start|>assistant\n```\n\nThe exception for this is tool/function calling. The model is able to call tools as part of its chain-of-thought and because of that, we should pass the previous chain-of-thought back in as input for subsequent sampling. Check out the [function calling section](#function-calling) for a complete example.\n\n### Function calling\n\n#### Defining available tools\n\nAll functions tha",
+  "content_hash": "69c33e552cb7a5db90011c0d4a237d6348e65c365d71503f9c542eee966d1ccc",
+  "created_at": "2026-06-04T15:16:39Z",
+  "id": "src_f9150ff2fa56532c",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/baf1db8daf44cc0e.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/openai-harmony.md"
+}

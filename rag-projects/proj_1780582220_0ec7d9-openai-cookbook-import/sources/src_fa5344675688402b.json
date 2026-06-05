@@ -1,0 +1,14 @@
+{
+  "content": "## Related ideas\n\n### Maieutic prompting\n\n#### Method\n\nIn contrast to the previous techniques, which try to maximize the likelihood of correct answers, another approach is to use GPT-3 to generate a tree of possible explanations (both correct _and incorrect_), and then analyze their relationships to guess at which set is correct. This technique was coined maieutic prompting by [Jaehun Jung et al. in May 2022](https://arxiv.org/abs/2205.11822) (maieutic means relating to the Socratic method of asking questions to elicit ideas).\n\nThe method is complicated, and works as follows:\n\n- First, build a maieutic tree, where each node is a statement that could be true or false:\n  - Start with a multiple-choice question or true/false statement (e.g. `War cannot have a tie`)\n  - For each possible answer to the question, use the model to generate a corresponding explanation (with a prompt like `War cannot have a tie? True, because`)\n  - Then, prompt the model with the question and the generated explanation, and ask it to produce the answer. If reversing the explanation (with a prefix like `It is wrong to say that {explanation}`) reverses the answer, then the explanation is considered 'logically ",
+  "content_hash": "5e73deb3e573d94e3a969431ee7bc7255653de4aa246be79b857fcb6e7927e26",
+  "created_at": "2026-06-04T14:10:23Z",
+  "id": "src_fa5344675688402b",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/d4fe46d54b691dc2.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/techniques_to_improve_reliability.md"
+}

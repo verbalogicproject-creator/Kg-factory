@@ -1,0 +1,14 @@
+{
+  "content": "stem message](#system-message-format). **The recipient might be defined in the role or channel section of the header.**\n\nThe model might also specify a `<|constrain|>` token to indicate the type of input for the tool call. In this case since it\u2019s being passed in as JSON the `<|constrain|>` is set to `json`.\n\n```\n<|channel|>analysis<|message|>Need to use function get_current_weather.<|end|><|start|>assistant<|channel|>commentary to=functions.get_current_weather <|constrain|>json<|message|>{\"location\":\"San Francisco\"}<|call|>\n```\n\n#### Handling tool calls\n\nAfter the function call was handled we need to provide the output back to the model by specifying a new tool message with the output after the call message.\n\nA tool message has the following format:\n\n```\n<|start|>{toolname} to=assistant<|channel|>commentary<|message|>{output}<|end|>\n```\n\nSo in our example above\n\n```\n<|start|>functions.get_current_weather to=assistant<|channel|>commentary<|message|>{\"sunny\": true, \"temperature\": 20}<|end|>\n```\n\nOnce you have gathered the output for the tool calls you can run inference with the complete content:\n\n```\n<|start|>system<|message|>You are ChatGPT, a large language model trained by OpenAI.",
+  "content_hash": "b97cb11e4fe02d2e116ba4f0c11fb2951b44c740ee2fd230bd179cb285a352d5",
+  "created_at": "2026-06-04T14:10:23Z",
+  "id": "src_40157b85317ccb55",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/a178330c4f880bed.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/openai-harmony.md"
+}

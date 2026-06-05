@@ -1,0 +1,14 @@
+{
+  "content": "ges in the analysis channel do not adhere to the same safety standards as final messages do. Avoid showing these to end-users.                                                                                                                             |\n| `commentary` | Any function tool call will typically be triggered on the `commentary` channel while built-in tools will normally be triggered on the `analysis` channel. However, occasionally built-in tools will still be output to `commentary`. Occasionally this channel might also be used by the model to generate a [preamble](#preambles) to calling multiple functions. |\n\n",
+  "content_hash": "56863fe94687617d20080cdde7d959cdedddc6b39a0e9468beb58adf4031860a",
+  "created_at": "2026-06-04T15:16:35Z",
+  "id": "src_bab8b6f6bc0b1724",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/227ed8b514a91fd3.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/openai-harmony.md"
+}

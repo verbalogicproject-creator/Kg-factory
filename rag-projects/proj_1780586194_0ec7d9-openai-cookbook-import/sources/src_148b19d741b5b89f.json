@@ -1,0 +1,14 @@
+{
+  "content": " out the [function calling section](#function-calling) for a complete example.\n\n### Function calling\n\n#### Defining available tools\n\nAll functions that are available to the model should be defined in the [developer message](#developer-message-format) in a dedicated `Tools` section.\n\nTo define the functions we use a TypeScript-like type syntax and wrap the functions into a dedicated `functions` namespace. It\u2019s important to stick to this format closely to improve accuracy of function calling. You can check out the harmony renderer codebase for more information on how we are turning JSON schema definitions for the arguments into this format but some general formatting practices:\n\n- Define every function as a `type {function_name} = () => any` if it does not receive any arguments\n- For functions that receive an argument name the argument `_` and inline the type definition\n- Add comments for descriptions in the line above the field definition\n- Always use `any` as the return type\n- Keep an empty line after each function definition\n- Wrap your functions into a namespace, generally `functions` is the namespace you should use to not conflict with [other tools](#built-in-tools) that the mod",
+  "content_hash": "f39dbc400799b70737f78e24ab7ee509f5f435b4ec7eecfccdc79d5715e2d0e7",
+  "created_at": "2026-06-04T15:16:37Z",
+  "id": "src_148b19d741b5b89f",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/84204de0e84e2147.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/openai-harmony.md"
+}

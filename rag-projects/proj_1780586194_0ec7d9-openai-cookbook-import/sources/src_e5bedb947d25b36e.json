@@ -1,0 +1,14 @@
+{
+  "content": "ng as it completes its task.\n\nWhen our agent completes, we see that it has generated polished SharePoint documents for each of our upcoming customer meetings and sent us an email summary.\n\n<p align=\"center\">\n  <img src=\"https://cdn.openai.com/cookbook/chatgpt-agents-sales-meeting-prep/img11.png\" alt=\"Output email\" width=\"80%\" />\n</p>\n\n<p align=\"center\">\n  <img src=\"https://cdn.openai.com/cookbook/chatgpt-agents-sales-meeting-prep/img12.png\" alt=\"Output meeting brief\" width=\"80%\" />\n</p>\n\nYou can run additional tests with different input data - for example, you might ask the agent to prepare a brief for a meeting that you already had last week, to compare its output with a human-generated prep doc. You can also add that prep doc to the skill's files as an example. You can update agent instructions, provide it additional connectors and permissions, or update its skill to refine the output it produces.\n\n",
+  "content_hash": "b0e73f174c4dd9aa3112e3e3c4e115efc39103e3ad543742aea52ee4156a585a",
+  "created_at": "2026-06-04T15:16:36Z",
+  "id": "src_e5bedb947d25b36e",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/2a37ec464731cd55.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/chatgpt-agents-sales-meeting-prep.md"
+}

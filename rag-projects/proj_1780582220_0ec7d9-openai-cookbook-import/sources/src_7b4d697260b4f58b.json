@@ -1,0 +1,14 @@
+{
+  "content": " the length of your prompt. **gpt-oss-safeguard can provide a reasonable output at \\~10,000 token policies, but early testing suggests the optimal range is between 400-600 tokens**. It\u2019s important to experiment and see what works best for you as there is no one-size-fits-all approach. Think of the policy length like a \u201ccontext budget.\u201d Too short, and the model lacks detail; too long, and the model risks confusion. This is similar to writing policy for people to understand as well. In the same way you should account for giving the model enough output tokens to generate a response. Since the model is using reasoning you should leave plenty of room for output tokens and ideally not cap the maximum output tokens to give the model enough room to reason through the policies. If you want to limit the reasoning time, consider setting the reasoning effort to low instead.\n\nIf you have a longer policy with multiple categories, consider pre\u2011compressing each policy to 300\u2013600 tokens (including definitions, disallowed categories, and 1-2 examples each for violations and non-violations).\n\noss-safeguard can also evaluate multiple policies simultaneously, so long as all policies are included in the",
+  "content_hash": "c58db01babc027abcc397d286ef24ee1bb3cd26b2829f349a99a15d0376774d0",
+  "created_at": "2026-06-04T14:10:22Z",
+  "id": "src_7b4d697260b4f58b",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/7f0e3f72f8261d6e.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/gpt-oss-safeguard-guide.md"
+}

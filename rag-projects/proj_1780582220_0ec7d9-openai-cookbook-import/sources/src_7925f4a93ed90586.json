@@ -1,0 +1,14 @@
+{
+  "content": "## Testing Guidelines\n\nExecute notebooks top-to-bottom after installing dependencies and clear lingering execution counts before committing. For Python modules or utilities, include self-check cells or lightweight `pytest` snippets and show how to run them (for example, `pytest examples/object_oriented_agentic_approach/tests`). When contributions depend on external services, mock responses or gate the cells behind clearly labeled opt-in flags.\n\n",
+  "content_hash": "db05ef5d291d1c8c4d2be8623e2848436ea34f22a18f8bddd930780b83e1912f",
+  "created_at": "2026-06-04T14:10:21Z",
+  "id": "src_7925f4a93ed90586",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/3d9184f782c7a4ca.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "AGENTS.md"
+}

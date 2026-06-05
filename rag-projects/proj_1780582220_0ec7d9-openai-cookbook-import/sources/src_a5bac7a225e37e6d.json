@@ -1,0 +1,14 @@
+{
+  "content": "h\": \"index.html\"}<|call|>\n```\n\nIn this case the model generated an action plan to inform the user about the multiple steps it is about to execute.\n\n### Structured output\n\nTo control the output behavior of the model, you can define a response format at the end of the [developer message](#developer-message-format) with the following structure:\n\n```\n",
+  "content_hash": "57776140e5b8b0df3d3cd2daaa150ba6519b1cc188e99354be52ef9f8caae7f1",
+  "created_at": "2026-06-04T14:10:23Z",
+  "id": "src_a5bac7a225e37e6d",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/c063eee15b314a3f.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/openai-harmony.md"
+}

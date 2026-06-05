@@ -1,0 +1,122 @@
+{
+  "_provider": "gemini",
+  "entities": [
+    {
+      "confidence": 0.95,
+      "description": "An OpenAI model identifier optimized for instruction-following and completion tasks.",
+      "name": "gpt-3.5-turbo-instruct",
+      "source_chunk_ids": [
+        "chk_7b327955e7d369ec"
+      ],
+      "type": "ModelID"
+    },
+    {
+      "confidence": 0.95,
+      "description": "An older generation OpenAI foundational model class.",
+      "name": "GPT-3",
+      "source_chunk_ids": [
+        "chk_7b327955e7d369ec"
+      ],
+      "type": "ModelID"
+    },
+    {
+      "confidence": 0.95,
+      "description": "A prompting technique where the model is induced to output step-by-step reasoning before providing the final answer.",
+      "name": "Chain of Thought Prompting",
+      "source_chunk_ids": [
+        "chk_2174845a10214a5c",
+        "chk_7b327955e7d369ec"
+      ],
+      "type": "Concept"
+    },
+    {
+      "confidence": 0.95,
+      "description": "A prompt engineering technique of providing a few demonstrations of the desired task directly within the prompt.",
+      "name": "Few-shot learning",
+      "source_chunk_ids": [
+        "chk_90cdf5289ab6485c",
+        "chk_10f3db6adb0c6be6"
+      ],
+      "type": "Concept"
+    },
+    {
+      "confidence": 0.95,
+      "description": "The process of training a model on hundreds or thousands of examples to customize its performance on a specific task.",
+      "name": "Fine-tuning",
+      "source_chunk_ids": [
+        "chk_90cdf5289ab6485c",
+        "chk_2174845a10214a5c"
+      ],
+      "type": "Concept"
+    },
+    {
+      "confidence": 0.95,
+      "description": "An approach that induces step-by-step reasoning from a model without showing any prior demonstration examples.",
+      "name": "Zero-Shot Reasoning",
+      "source_chunk_ids": [
+        "chk_2174845a10214a5c"
+      ],
+      "type": "Concept"
+    },
+    {
+      "confidence": 0.9,
+      "description": "A canonical pattern where stop tokens (such as <|call|>) are used to halt inference and invoke external functions.",
+      "name": "Tool calling",
+      "source_chunk_ids": [
+        "chk_a487b121be297619"
+      ],
+      "type": "CodePattern"
+    },
+    {
+      "confidence": 0.85,
+      "description": "Python module used to perform linting and syntax validation on registry files.",
+      "name": "yaml",
+      "source_chunk_ids": [
+        "chk_f1f2189ab7c53d5b"
+      ],
+      "type": "Module"
+    }
+  ],
+  "relations": [
+    {
+      "confidence": 0.95,
+      "description": "The gpt-3.5-turbo-instruct model utilizes the 'Let's think step by step' prompt to solve reasoning problems.",
+      "source": "gpt-3.5-turbo-instruct",
+      "source_chunk_ids": [
+        "chk_7b327955e7d369ec"
+      ],
+      "target": "Chain of Thought Prompting",
+      "type": "uses"
+    },
+    {
+      "confidence": 0.9,
+      "description": "gpt-3.5-turbo-instruct acts as a more reliable and updated instruction-following model compared to original GPT-3 models on reasoning benchmarks.",
+      "source": "gpt-3.5-turbo-instruct",
+      "source_chunk_ids": [
+        "chk_7b327955e7d369ec"
+      ],
+      "target": "GPT-3",
+      "type": "supersedes"
+    },
+    {
+      "confidence": 0.95,
+      "description": "Zero-shot reasoning utilizes the step-by-step reasoning method without needing few-shot examples.",
+      "source": "Zero-Shot Reasoning",
+      "source_chunk_ids": [
+        "chk_2174845a10214a5c"
+      ],
+      "target": "Chain of Thought Prompting",
+      "type": "uses"
+    },
+    {
+      "confidence": 0.85,
+      "description": "Fine-tuning provides an alternative to few-shot prompting by scaling demonstrations into a specialized training dataset.",
+      "source": "Fine-tuning",
+      "source_chunk_ids": [
+        "chk_90cdf5289ab6485c"
+      ],
+      "target": "Few-shot learning",
+      "type": "supersedes"
+    }
+  ]
+}

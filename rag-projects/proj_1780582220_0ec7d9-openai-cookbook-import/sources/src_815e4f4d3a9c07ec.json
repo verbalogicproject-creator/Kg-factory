@@ -1,0 +1,14 @@
+{
+  "content": "## Build, Test, and Development Commands\n\nUse a virtual environment to isolate dependencies:\n\n- `python -m venv .venv && source .venv/bin/activate`\n- `pip install -r examples/<topic>/requirements.txt` (each sample lists only what it needs)\n- `jupyter lab` or `jupyter notebook` to develop interactively\n- `python .github/scripts/check_notebooks.py` to validate notebook structure before pushing\n\n",
+  "content_hash": "435237efc6a25341eba765663960ff1931546808070c0d10e788cd8f5ea6019d",
+  "created_at": "2026-06-04T14:10:22Z",
+  "id": "src_815e4f4d3a9c07ec",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/8f562abb1f3f2e0c.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "AGENTS.md"
+}

@@ -1,0 +1,14 @@
+{
+  "content": " whether the inferences thus far are sufficient to answer the question. If yes, then the model generates a final answer.\n\nThe halter models brings a couple of advantages:\n\n- it can tell the selection-inference process to stop or keep going, as necessary.\n- if the process never halts, you'll get no answer, which is often preferable to a hallucinated guess\n\n[![Faithful reasoning](/images/faithful-reasoning_fig3.png)\n<br>Source: _Faithful Reasoning Using Large Language Models_ by Antonia Creswell et al. (2022)](https://arxiv.org/abs/2208.14271)\n\n[![Faithful reasoning](/images/faithful-reasoning_fig5.png)\n<br>Source: _Faithful Reasoning Using Large Language Models_ by Antonia Creswell et al. (2022)](https://arxiv.org/abs/2208.14271)\n\nSecond, the authors add a value function, which is used to assess the quality of reasoning steps and search over multiple reasoning trajectories. This echoes a common theme for increasing reliability; instead of generating a single answer from the model, generate a set of answers and then use some type of value function / discriminator / verifier model to pick the best one.\n\n[![Faithful reasoning](/images/faithful-reasoning_fig7.png)\n<br>Source: _Faithful ",
+  "content_hash": "ab14d9e012bcd9fe4c90a7d54fe2687b030b84f7eb013a291419b41872246b55",
+  "created_at": "2026-06-04T14:10:22Z",
+  "id": "src_99a846e5392a6bf9",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/9121034397836a0c.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/techniques_to_improve_reliability.md"
+}

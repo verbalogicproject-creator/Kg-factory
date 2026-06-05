@@ -1,0 +1,14 @@
+{
+  "content": "prompting, and logical control.\n- [Haystack](https://github.com/deepset-ai/haystack): Open-source LLM orchestration framework to build customizable, production-ready LLM applications in Python.\n- [HoneyHive](https://honeyhive.ai): An enterprise platform to evaluate, debug, and monitor LLM apps.\n- [LangChain](https://github.com/hwchase17/langchain): A popular Python/JavaScript library for chaining sequences of language model prompts.\n- [LiteLLM](https://github.com/BerriAI/litellm): A minimal Python library for calling LLM APIs with a consistent format.\n- [LlamaIndex](https://github.com/jerryjliu/llama_index): A Python library for augmenting LLM apps with data.\n- [LLMOps Database](https://www.reddit.com/r/LocalLLaMA/comments/1h4u7au/a_nobs_database_of_how_companies_actually_deploy/): Database of how companies actually deploy LLMs in production.\n- [LMQL](https://lmql.ai): A programming language for LLM interaction with support for typed prompting, control flow, constraints, and tools.\n- [OpenAI Evals](https://github.com/openai/evals): An open-source library for evaluating task performance of language models and prompts.\n- [Outlines](https://github.com/normal-computing/outlines): A Pyt",
+  "content_hash": "e737dd099934f0248751a869aa343beb4e870cb444d8b56cc6afe8cdb4ae9a6f",
+  "created_at": "2026-06-04T15:16:38Z",
+  "id": "src_52f2265f17b41d33",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/b72907c08f7c1a93.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/related_resources.md"
+}

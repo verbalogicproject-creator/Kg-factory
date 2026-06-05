@@ -1,0 +1,14 @@
+{
+  "content": "## Extensions to chain-of-thought prompting\n\nA number of extensions of chain-of-thought prompting have been published as well.\n\n### Selection-inference prompting\n\n#### Method\n\nPublished by Antonia Creswell et al., one extension of the chain-of-thought technique is to split the single prompt for generating explanations and answers into smaller parts. First, a prompt selects a relevant subset of facts from the text ('selection prompt'). Then, a second prompt infers a conclusion from the selected facts ('inference prompt'). These prompts are then alternated in a loop to generate multiple steps of reasoning and eventually land on a final answer. The authors illustrate the idea in the following figure:\n\n[![Selection-inference prompting](/images/selection-inference_fig1.png)\n<br>Source: _Selection-Inference: Exploiting Large Language Models for Interpretable Logical Reasoning_ by Antonia Creswell et al. (2022)](https://arxiv.org/abs/2205.09712)\n\n#### Results\n\nWhen applied to a 7B-parameter model, the authors found that selection-inference prompting substantially improved performance relative to chain-of-thought prompting on the bAbi and Proof Writer benchmark tasks (both of which require",
+  "content_hash": "3ddd76d00e05c971f85d7f52affe77138f98caef70ee846f7fc341a2254369ff",
+  "created_at": "2026-06-04T15:16:36Z",
+  "id": "src_b60afe3874e4b2cc",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/50eede5575ac6a24.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/techniques_to_improve_reliability.md"
+}

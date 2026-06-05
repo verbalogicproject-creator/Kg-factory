@@ -1,0 +1,14 @@
+{
+  "content": "e output. In many cases, it's easier to judge an answer than it is to create an answer, which helps explain the power of this method.\n\n#### Method\n\nIn 2021, OpenAI researchers applied this technique to grade school math problems, using the following procedure:\n\n- First, they fine-tuned a model on questions and solutions\n- For each problem in the training set, they generated 100 solutions\n- Each of those 100 solutions was automatically labeled as either correct or incorrect, based on whether the final answer was correct\n- Using those solutions, with some labeled correct and some labeled incorrect, they fine-tuned a verifier model to classify whether a question and candidate solution was correct or incorrect\n- Finally, at test time, the generative model creates 100 solutions to each problem, and the one with the highest score according to the verifier model is picked as the final answer\n\n[![Verifier method](/images/verifiers_fig3.png)\n<br>Source: _Training Verifiers to Solve Math Word Problems_ by Karl Cobbe et al. (2021)](https://arxiv.org/abs/2110.14168)\n\n#### Results\n\nWith a 175B GPT-3 model and 8,000 training examples, this technique substantially lifted grade school math accurac",
+  "content_hash": "e99736dbfe9f53ddeafed38a23bbe50daa9863f382cc13b4de222fe773f80a3b",
+  "created_at": "2026-06-04T15:16:39Z",
+  "id": "src_d3a615e5e061a026",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/c790b9c52be61ab4.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/techniques_to_improve_reliability.md"
+}

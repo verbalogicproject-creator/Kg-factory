@@ -1,0 +1,14 @@
+{
+  "content": " tool calls you can run inference with the complete content:\n\n```\n<|start|>system<|message|>You are ChatGPT, a large language model trained by OpenAI.\nKnowledge cutoff: 2024-06\nCurrent date: 2025-06-28\n\nReasoning: high\n\n",
+  "content_hash": "da24c149d4fb60d420aff64c5d4646d5993b7106bb4de064556f6f89af2424df",
+  "created_at": "2026-06-04T15:16:38Z",
+  "id": "src_1131de5f41edaf0f",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/b6d095140248eed0.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/openai-harmony.md"
+}

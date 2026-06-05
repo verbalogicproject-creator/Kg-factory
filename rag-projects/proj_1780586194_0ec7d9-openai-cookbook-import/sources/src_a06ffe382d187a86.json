@@ -1,0 +1,14 @@
+{
+  "content": "## How to improve reliability on complex tasks\n\nThe rest of this article shares techniques for improving reliability of large language models on complex tasks. Although some of the techniques are specific to certain types of problems, many of them are built upon general principles that can be applied to a wide range of tasks, e.g.:\n\n- Give clearer instructions\n- Split complex tasks into simpler subtasks\n- Structure the instruction to keep the model on task\n- Prompt the model to explain before answering\n- Ask for justifications of many possible answers, and then synthesize\n- Generate many outputs, and then use the model to pick the best one\n- Fine-tune custom models to maximize performance\n\n",
+  "content_hash": "a21c84555ec7dafde878addcd9253c786b9a56abffe6997706015afc5164cd03",
+  "created_at": "2026-06-04T15:16:39Z",
+  "id": "src_a06ffe382d187a86",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/c7c0aee595878fd1.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/techniques_to_improve_reliability.md"
+}

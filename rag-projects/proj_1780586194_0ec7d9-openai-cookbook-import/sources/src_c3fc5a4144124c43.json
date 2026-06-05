@@ -1,0 +1,14 @@
+{
+  "content": "into your own infrastructure. It is designed to work with the [harmony response format](https://github.com/openai/harmony). Harmony is the structured prompt interface that gives gpt-oss-safeguard access to its full reasoning stack and ensures consistent, well-formed outputs.\n\nThe gpt-oss family of models, including gpt-oss-safeguard, can be run on servers using:\n\n- [vLLM](https://docs.vllm.ai/projects/recipes/en/latest/OpenAI/GPT-OSS.html#gpt-oss-vllm-usage-guide) (for dedicated GPUs like NVIDIA\u2019s H100s)\n- [HuggingFace Transformers](https://cookbook.openai.com/articles/gpt-oss/run-locally-lmstudio) (for consumer GPUs)\n- [Google Colab](https://cookbook.openai.com/articles/gpt-oss/run-colab)\n\nAnd locally using:\n\n- [LM Studio](https://cookbook.openai.com/articles/gpt-oss/run-locally-lmstudio)\n- [Ollama](https://cookbook.openai.com/articles/gpt-oss/run-locally-ollama)\n\n### Who Should Use gpt-oss-safeguard?\n\ngpt-oss-safeguard is designed for users who need real-time context and automation at scale, including:\n\n- **ML/AI Engineers** working on Trust & Safety systems who need flexible content moderation\n- **Trust & Safety Engineers** building or improving moderation, Trust & Safety, or pl",
+  "content_hash": "8c9e2bc44cafbedd29e47666412d8df131bcab82449edf1f637720cb62ebc8e4",
+  "created_at": "2026-06-04T15:16:34Z",
+  "id": "src_c3fc5a4144124c43",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/08e83a6606eb48ec.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/gpt-oss-safeguard-guide.md"
+}

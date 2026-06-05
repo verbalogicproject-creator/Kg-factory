@@ -1,0 +1,52 @@
+# Secrets — never commit
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+venv/
+.venv/
+env/
+
+# Node / frontend
+node_modules/
+dist/
+build/
+.vite/
+*.tsbuildinfo
+.next/
+
+# Embedding models (huge, downloadable)
+models/
+
+# Caches
+*.embedding_cache
+embedding_cache/
+.cache/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# Logs
+*.log
+logs/
+
+# Tool runtime state (each tool keeps its own state in its own worktree)
+.claude/
+.codex/
+.nps/
+
+# Backend admin/runtime files that shouldn't be versioned
+backend/admin_keys.txt

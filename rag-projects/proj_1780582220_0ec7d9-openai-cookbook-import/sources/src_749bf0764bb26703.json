@@ -1,0 +1,14 @@
+{
+  "content": " ChatGPT workspace agents.\n\n<p align=\"center\">\n  <img src=\"https://cdn.openai.com/cookbook/chatgpt-agents-sales-meeting-prep/img5.png\" alt=\"Creating a skill for our agent\" width=\"336\" />\n</p>\n\nOur assistant will read the meeting template we've provided, and help us create a customized skill that matches the output format we want. In order to polish our skill, we can either click into the skill and edit it directly within the agent builder, and we can upload additional files that the agent can use when it decides to use the skill.\n\n<p align=\"center\">\n  <img src=\"https://cdn.openai.com/cookbook/chatgpt-agents-sales-meeting-prep/img6.png\" alt=\"Editing a skill for our agent\" width=\"60%\" />\n</p>\n\nWe'll also enable **Memory** for our agent. Memory enables the agent to maintain context across different agent sessions, by giving it access to a persistent folder where the agent can save notes, drafts, and outputs. In this case, we'll give the agent memory for previous runs of this agent so it knows per-user context.\n\nNote that this memory is not shared across different end users of our agent. Users can view their memories from the agent page. For example, a user might give the agent guidanc",
+  "content_hash": "ffa39b678f22d86923bf5a0686b40ebe3b15d84d2dc63cd64982010202cfd040",
+  "created_at": "2026-06-04T14:10:20Z",
+  "id": "src_749bf0764bb26703",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/0962cca486a01fe8.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/chatgpt-agents-sales-meeting-prep.md"
+}

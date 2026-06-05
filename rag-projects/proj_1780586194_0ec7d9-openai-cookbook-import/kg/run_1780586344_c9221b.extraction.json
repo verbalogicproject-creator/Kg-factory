@@ -1,0 +1,586 @@
+{
+  "entities": [
+    {
+      "confidence": 0.48,
+      "description": "Concept mentioned in imported source chunks: control",
+      "name": "control",
+      "source_chunk_ids": [
+        "chk_90cdf5289ab6485c",
+        "chk_28cba380d43255f3",
+        "chk_0e16bb6632f7b019",
+        "chk_c5ae738e2dc2db3a",
+        "chk_cc221942acccedaa",
+        "chk_bbe2953f482c66f8"
+      ],
+      "type": "Concept"
+    },
+    {
+      "confidence": 0.48,
+      "description": "Concept mentioned in imported source chunks: language",
+      "name": "language",
+      "source_chunk_ids": [
+        "chk_90cdf5289ab6485c",
+        "chk_ef99fccee42a7dd8",
+        "chk_4d06800f5ff168f3",
+        "chk_15b2a9dceff866dc",
+        "chk_2614e37852651a80",
+        "chk_6898438046a72a72",
+        "chk_692c97cafe4ddfb7",
+        "chk_e44480b053ababe8",
+        "chk_aa3e529d2db95b2c",
+        "chk_fd05ba905937fbc2",
+        "chk_9e408a575cab507d",
+        "chk_e27b44ef30d3023f",
+        "chk_17b3f535ea60b9a5",
+        "chk_896e36567b46833f",
+        "chk_3ae116c109dc597d",
+        "chk_ba573fff7a006190",
+        "chk_7b7c5e0e1a28719b",
+        "chk_f41caa7082b9c0e3"
+      ],
+      "type": "Concept"
+    },
+    {
+      "confidence": 0.48,
+      "description": "Concept mentioned in imported source chunks: influential",
+      "name": "influential",
+      "source_chunk_ids": [
+        "chk_90cdf5289ab6485c"
+      ],
+      "type": "Concept"
+    },
+    {
+      "confidence": 0.48,
+      "description": "Concept mentioned in imported source chunks: Large",
+      "name": "Large",
+      "source_chunk_ids": [
+        "chk_90cdf5289ab6485c",
+        "chk_a381d24923d59c48",
+        "chk_754f646621ba1e64",
+        "chk_2614e37852651a80",
+        "chk_692c97cafe4ddfb7",
+        "chk_aa3e529d2db95b2c",
+        "chk_fd05ba905937fbc2",
+        "chk_3ae116c109dc597d",
+        "chk_ba573fff7a006190",
+        "chk_7b7c5e0e1a28719b"
+      ],
+      "type": "Concept"
+    },
+    {
+      "confidence": 0.48,
+      "description": "Concept mentioned in imported source chunks: prompted",
+      "name": "prompted",
+      "source_chunk_ids": [
+        "chk_90cdf5289ab6485c"
+      ],
+      "type": "Concept"
+    },
+    {
+      "confidence": 0.48,
+      "description": "Concept mentioned in imported source chunks: produce",
+      "name": "produce",
+      "source_chunk_ids": [
+        "chk_90cdf5289ab6485c",
+        "chk_2f5f301e6ec07be9"
+      ],
+      "type": "Concept"
+    },
+    {
+      "confidence": 0.48,
+      "description": "Concept mentioned in imported source chunks: Instruction",
+      "name": "Instruction",
+      "source_chunk_ids": [
+        "chk_90cdf5289ab6485c",
+        "chk_1c5cd71a753aa214",
+        "chk_f235b4c031c478aa",
+        "chk_3856a773a2263866"
+      ],
+      "type": "Concept"
+    },
+    {
+      "confidence": 0.48,
+      "description": "Concept mentioned in imported source chunks: Tell",
+      "name": "Tell",
+      "source_chunk_ids": [
+        "chk_90cdf5289ab6485c"
+      ],
+      "type": "Concept"
+    },
+    {
+      "confidence": 0.48,
+      "description": "Concept mentioned in imported source chunks: Integrating",
+      "name": "Integrating",
+      "source_chunk_ids": [
+        "chk_370505229c04908f"
+      ],
+      "type": "Concept"
+    },
+    {
+      "confidence": 0.48,
+      "description": "Concept mentioned in imported source chunks: gpt-oss-safeguard",
+      "name": "gpt-oss-safeguard",
+      "source_chunk_ids": [
+        "chk_370505229c04908f",
+        "chk_08a3cd9dbf994e58",
+        "chk_a3e378bfb3646f4d",
+        "chk_4f16de1fcfe6a8f4",
+        "chk_705210f281747f4d",
+        "chk_a1720a7905a6c5f2",
+        "chk_36ff9416517de708",
+        "chk_985d4edc93780008",
+        "chk_aaad30397e514cb8",
+        "chk_2908c158801d4200",
+        "chk_5ba8482e6571dee5",
+        "chk_aa3e529d2db95b2c",
+        "chk_1cfa64ebb678cdb1",
+        "chk_e1624b1bf745cced"
+      ],
+      "type": "Concept"
+    },
+    {
+      "confidence": 0.48,
+      "description": "Concept mentioned in imported source chunks: ROOST",
+      "name": "ROOST",
+      "source_chunk_ids": [
+        "chk_370505229c04908f",
+        "chk_99511e6e972a317c"
+      ],
+      "type": "Concept"
+    },
+    {
+      "confidence": 0.48,
+      "description": "Concept mentioned in imported source chunks: Tools",
+      "name": "Tools",
+      "source_chunk_ids": [
+        "chk_370505229c04908f"
+      ],
+      "type": "Concept"
+    },
+    {
+      "confidence": 0.48,
+      "description": "Concept mentioned in imported source chunks: Osprey",
+      "name": "Osprey",
+      "source_chunk_ids": [
+        "chk_370505229c04908f"
+      ],
+      "type": "Concept"
+    },
+    {
+      "confidence": 0.48,
+      "description": "Concept mentioned in imported source chunks: github.com/roostorg/osprey",
+      "name": "github.com/roostorg/osprey",
+      "source_chunk_ids": [
+        "chk_370505229c04908f"
+      ],
+      "type": "Concept"
+    },
+    {
+      "confidence": 0.48,
+      "description": "Concept mentioned in imported source chunks: open-source",
+      "name": "open-source",
+      "source_chunk_ids": [
+        "chk_370505229c04908f",
+        "chk_4d06800f5ff168f3",
+        "chk_28cba380d43255f3"
+      ],
+      "type": "Concept"
+    },
+    {
+      "confidence": 0.48,
+      "description": "Concept mentioned in imported source chunks: investigation",
+      "name": "investigation",
+      "source_chunk_ids": [
+        "chk_370505229c04908f"
+      ],
+      "type": "Concept"
+    },
+    {
+      "confidence": 0.48,
+      "description": "Concept mentioned in imported source chunks: ntially",
+      "name": "ntially",
+      "source_chunk_ids": [
+        "chk_a487b121be297619"
+      ],
+      "type": "Concept"
+    },
+    {
+      "confidence": 0.48,
+      "description": "Concept mentioned in imported source chunks: generating",
+      "name": "generating",
+      "source_chunk_ids": [
+        "chk_a487b121be297619",
+        "chk_05127234f03ae1e0"
+      ],
+      "type": "Concept"
+    },
+    {
+      "confidence": 0.48,
+      "description": "Concept mentioned in imported source chunks: multiple",
+      "name": "multiple",
+      "source_chunk_ids": [
+        "chk_a487b121be297619",
+        "chk_efbe6bf7eeb5207b",
+        "chk_c2cdcbfea6e5e306",
+        "chk_6a56807d1f8d4014",
+        "chk_bbe2953f482c66f8",
+        "chk_79f8f137af6da083"
+      ],
+      "type": "Concept"
+    },
+    {
+      "confidence": 0.48,
+      "description": "Concept mentioned in imported source chunks: messages",
+      "name": "messages",
+      "source_chunk_ids": [
+        "chk_a487b121be297619",
+        "chk_999b051a5d812cb3",
+        "chk_01635bd09887fb5d",
+        "chk_2908c158801d4200",
+        "chk_ff1673696a59216c",
+        "chk_27ebb590e9928fc3"
+      ],
+      "type": "Concept"
+    },
+    {
+      "confidence": 0.48,
+      "description": "Concept mentioned in imported source chunks: general",
+      "name": "general",
+      "source_chunk_ids": [
+        "chk_a487b121be297619",
+        "chk_4ece8406c184d4ea",
+        "chk_9294aa7b9d6f8a9e"
+      ],
+      "type": "Concept"
+    },
+    {
+      "confidence": 0.48,
+      "description": "Concept mentioned in imported source chunks: structure",
+      "name": "structure",
+      "source_chunk_ids": [
+        "chk_a487b121be297619",
+        "chk_b0180621d9660e36",
+        "chk_274b6b78b056e38a"
+      ],
+      "type": "Concept"
+    },
+    {
+      "confidence": 0.48,
+      "description": "Concept mentioned in imported source chunks: message",
+      "name": "message",
+      "source_chunk_ids": [
+        "chk_a487b121be297619",
+        "chk_ef99fccee42a7dd8",
+        "chk_9baeede8b07c1760",
+        "chk_4ece8406c184d4ea",
+        "chk_b49ad301b15e5414",
+        "chk_facf02c90e790757",
+        "chk_156f074da84b3579",
+        "chk_89dc806431269970",
+        "chk_c5ae738e2dc2db3a",
+        "chk_a604c367f312e341",
+        "chk_cc221942acccedaa",
+        "chk_86e56f86bde91f30",
+        "chk_0afba0d490487217",
+        "chk_0eca6571944ed12b",
+        "chk_0fc10864a6e34335",
+        "chk_27ebb590e9928fc3",
+        "chk_f41caa7082b9c0e3"
+      ],
+      "type": "Concept"
+    },
+    {
+      "confidence": 0.48,
+      "description": "Concept mentioned in imported source chunks: follows",
+      "name": "follows",
+      "source_chunk_ids": [
+        "chk_a487b121be297619"
+      ],
+      "type": "Concept"
+    }
+  ],
+  "provider": "heuristic",
+  "relations": [
+    {
+      "confidence": 0.42,
+      "description": "Co-mentioned in adjacent extracted source context.",
+      "source": "control",
+      "source_chunk_ids": [
+        "chk_4d06800f5ff168f3",
+        "chk_15b2a9dceff866dc",
+        "chk_28cba380d43255f3",
+        "chk_bbe2953f482c66f8"
+      ],
+      "target": "language",
+      "type": "uses"
+    },
+    {
+      "confidence": 0.42,
+      "description": "Co-mentioned in adjacent extracted source context.",
+      "source": "language",
+      "source_chunk_ids": [
+        "chk_692c97cafe4ddfb7",
+        "chk_4d06800f5ff168f3",
+        "chk_e44480b053ababe8",
+        "chk_17b3f535ea60b9a5"
+      ],
+      "target": "influential",
+      "type": "uses"
+    },
+    {
+      "confidence": 0.42,
+      "description": "Co-mentioned in adjacent extracted source context.",
+      "source": "influential",
+      "source_chunk_ids": [
+        "chk_692c97cafe4ddfb7",
+        "chk_a381d24923d59c48",
+        "chk_ba573fff7a006190",
+        "chk_90cdf5289ab6485c"
+      ],
+      "target": "Large",
+      "type": "uses"
+    },
+    {
+      "confidence": 0.42,
+      "description": "Co-mentioned in adjacent extracted source context.",
+      "source": "Large",
+      "source_chunk_ids": [
+        "chk_692c97cafe4ddfb7",
+        "chk_a381d24923d59c48",
+        "chk_ba573fff7a006190",
+        "chk_90cdf5289ab6485c"
+      ],
+      "target": "prompted",
+      "type": "uses"
+    },
+    {
+      "confidence": 0.42,
+      "description": "Co-mentioned in adjacent extracted source context.",
+      "source": "prompted",
+      "source_chunk_ids": [
+        "chk_2f5f301e6ec07be9",
+        "chk_90cdf5289ab6485c"
+      ],
+      "target": "produce",
+      "type": "uses"
+    },
+    {
+      "confidence": 0.42,
+      "description": "Co-mentioned in adjacent extracted source context.",
+      "source": "produce",
+      "source_chunk_ids": [
+        "chk_1c5cd71a753aa214",
+        "chk_f235b4c031c478aa",
+        "chk_90cdf5289ab6485c",
+        "chk_3856a773a2263866"
+      ],
+      "target": "Instruction",
+      "type": "uses"
+    },
+    {
+      "confidence": 0.42,
+      "description": "Co-mentioned in adjacent extracted source context.",
+      "source": "Instruction",
+      "source_chunk_ids": [
+        "chk_3856a773a2263866",
+        "chk_1c5cd71a753aa214",
+        "chk_f235b4c031c478aa",
+        "chk_90cdf5289ab6485c"
+      ],
+      "target": "Tell",
+      "type": "uses"
+    },
+    {
+      "confidence": 0.42,
+      "description": "Co-mentioned in adjacent extracted source context.",
+      "source": "Tell",
+      "source_chunk_ids": [
+        "chk_90cdf5289ab6485c",
+        "chk_370505229c04908f"
+      ],
+      "target": "Integrating",
+      "type": "uses"
+    },
+    {
+      "confidence": 0.42,
+      "description": "Co-mentioned in adjacent extracted source context.",
+      "source": "Integrating",
+      "source_chunk_ids": [
+        "chk_08a3cd9dbf994e58",
+        "chk_a3e378bfb3646f4d",
+        "chk_705210f281747f4d",
+        "chk_a1720a7905a6c5f2"
+      ],
+      "target": "gpt-oss-safeguard",
+      "type": "uses"
+    },
+    {
+      "confidence": 0.42,
+      "description": "Co-mentioned in adjacent extracted source context.",
+      "source": "gpt-oss-safeguard",
+      "source_chunk_ids": [
+        "chk_08a3cd9dbf994e58",
+        "chk_a3e378bfb3646f4d",
+        "chk_705210f281747f4d",
+        "chk_a1720a7905a6c5f2"
+      ],
+      "target": "ROOST",
+      "type": "uses"
+    },
+    {
+      "confidence": 0.42,
+      "description": "Co-mentioned in adjacent extracted source context.",
+      "source": "ROOST",
+      "source_chunk_ids": [
+        "chk_99511e6e972a317c",
+        "chk_370505229c04908f"
+      ],
+      "target": "Tools",
+      "type": "uses"
+    },
+    {
+      "confidence": 0.42,
+      "description": "Co-mentioned in adjacent extracted source context.",
+      "source": "Tools",
+      "source_chunk_ids": [
+        "chk_370505229c04908f"
+      ],
+      "target": "Osprey",
+      "type": "uses"
+    },
+    {
+      "confidence": 0.42,
+      "description": "Co-mentioned in adjacent extracted source context.",
+      "source": "Osprey",
+      "source_chunk_ids": [
+        "chk_370505229c04908f"
+      ],
+      "target": "github.com/roostorg/osprey",
+      "type": "uses"
+    },
+    {
+      "confidence": 0.42,
+      "description": "Co-mentioned in adjacent extracted source context.",
+      "source": "github.com/roostorg/osprey",
+      "source_chunk_ids": [
+        "chk_28cba380d43255f3",
+        "chk_4d06800f5ff168f3",
+        "chk_370505229c04908f"
+      ],
+      "target": "open-source",
+      "type": "uses"
+    },
+    {
+      "confidence": 0.42,
+      "description": "Co-mentioned in adjacent extracted source context.",
+      "source": "open-source",
+      "source_chunk_ids": [
+        "chk_28cba380d43255f3",
+        "chk_4d06800f5ff168f3",
+        "chk_370505229c04908f"
+      ],
+      "target": "investigation",
+      "type": "uses"
+    },
+    {
+      "confidence": 0.42,
+      "description": "Co-mentioned in adjacent extracted source context.",
+      "source": "investigation",
+      "source_chunk_ids": [
+        "chk_a487b121be297619",
+        "chk_370505229c04908f"
+      ],
+      "target": "ntially",
+      "type": "uses"
+    },
+    {
+      "confidence": 0.42,
+      "description": "Co-mentioned in adjacent extracted source context.",
+      "source": "ntially",
+      "source_chunk_ids": [
+        "chk_05127234f03ae1e0",
+        "chk_a487b121be297619"
+      ],
+      "target": "generating",
+      "type": "uses"
+    },
+    {
+      "confidence": 0.42,
+      "description": "Co-mentioned in adjacent extracted source context.",
+      "source": "generating",
+      "source_chunk_ids": [
+        "chk_c2cdcbfea6e5e306",
+        "chk_efbe6bf7eeb5207b",
+        "chk_79f8f137af6da083",
+        "chk_bbe2953f482c66f8"
+      ],
+      "target": "multiple",
+      "type": "uses"
+    },
+    {
+      "confidence": 0.42,
+      "description": "Co-mentioned in adjacent extracted source context.",
+      "source": "multiple",
+      "source_chunk_ids": [
+        "chk_01635bd09887fb5d",
+        "chk_c2cdcbfea6e5e306",
+        "chk_efbe6bf7eeb5207b",
+        "chk_79f8f137af6da083"
+      ],
+      "target": "messages",
+      "type": "uses"
+    },
+    {
+      "confidence": 0.42,
+      "description": "Co-mentioned in adjacent extracted source context.",
+      "source": "messages",
+      "source_chunk_ids": [
+        "chk_01635bd09887fb5d",
+        "chk_27ebb590e9928fc3",
+        "chk_999b051a5d812cb3",
+        "chk_9294aa7b9d6f8a9e"
+      ],
+      "target": "general",
+      "type": "uses"
+    },
+    {
+      "confidence": 0.42,
+      "description": "Co-mentioned in adjacent extracted source context.",
+      "source": "general",
+      "source_chunk_ids": [
+        "chk_b0180621d9660e36",
+        "chk_9294aa7b9d6f8a9e",
+        "chk_a487b121be297619",
+        "chk_4ece8406c184d4ea"
+      ],
+      "target": "structure",
+      "type": "uses"
+    },
+    {
+      "confidence": 0.42,
+      "description": "Co-mentioned in adjacent extracted source context.",
+      "source": "structure",
+      "source_chunk_ids": [
+        "chk_156f074da84b3579",
+        "chk_86e56f86bde91f30",
+        "chk_cc221942acccedaa",
+        "chk_b0180621d9660e36"
+      ],
+      "target": "message",
+      "type": "uses"
+    },
+    {
+      "confidence": 0.42,
+      "description": "Co-mentioned in adjacent extracted source context.",
+      "source": "message",
+      "source_chunk_ids": [
+        "chk_156f074da84b3579",
+        "chk_c5ae738e2dc2db3a",
+        "chk_a604c367f312e341",
+        "chk_27ebb590e9928fc3"
+      ],
+      "target": "follows",
+      "type": "uses"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "content": "## Off-the-shelf Teen Safety Policies\n\nWhile safety classifiers like gpt-oss-safeguard can detect harmful content, they depend on clear definitions of what that content is. In practice, one of the biggest challenges developers face is defining policies that accurately capture teen-specific risks and can be consistently applied in real systems.\n\nTo address this challenge, OpenAI has released the [teen-safety-policy-pack](https://github.com/openai/teen-safety-policy-pack), a set of safety policies tailored to common risks faced by teens and informed by careful review of existing research on teens' unique developmental differences. These policies are structured as prompts that can be directly used with [gpt-oss-safeguard](https://github.com/openai/gpt-oss-safeguard) and other reasoning models, enabling developers to apply consistent safety standards across their systems more easily.\n\nThe initial release includes policies covering:\n\n- Graphic violent content\n- Graphic sexual content\n- Harmful body ideals and behaviors\n- Dangerous activities and challenges\n- Romantic or violent roleplay\n- Age-restricted goods and services\n\nThese policies can be used for real-time content filtering, as w",
+  "content_hash": "1ea02f550e8a5714466ccb4d2f6683830086494b370dc316c933cff8226cd714",
+  "created_at": "2026-06-04T14:10:23Z",
+  "id": "src_5419afd68e77909f",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/cedf44394e6c9d88.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/gpt-oss-safeguard-guide.md"
+}

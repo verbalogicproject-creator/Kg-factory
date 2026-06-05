@@ -1,0 +1,14 @@
+{
+  "content": "ot shared across different end users of our agent. Users can view their memories from the agent page. For example, a user might give the agent guidance to ignore a certain meeting on its calendar that it doesn't need a meeting prep doc for, and the agent will be able to access that memory when following its instructions.\n\n<p align=\"center\">\n  <img src=\"https://cdn.openai.com/cookbook/chatgpt-agents-sales-meeting-prep/img7.png\" alt=\"Giving our agent access to memory\" width=\"60%\" />\n</p>\n\n",
+  "content_hash": "c4ba54a3ebf7f8b1e321753a52fb4d2185136c33c86944b12e8b5387823bb861",
+  "created_at": "2026-06-04T15:16:37Z",
+  "id": "src_1526a9cc207bd182",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/67814f7d7cc84366.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/chatgpt-agents-sales-meeting-prep.md"
+}

@@ -1,0 +1,14 @@
+{
+  "content": "## Designing reliable output instructions\n\nConsistent responses from gpt-oss-safeguard require explicit, literal output instructions. Every policy prompt should state exactly how the model must respond and demonstrate the correct and incorrect patterns. The output instructions define how gpt-oss-safeguard communicates its final decision and determines whether outputs can be relied upon. Because gpt-oss-safeguard operates within the harmony response format, all output instructions must:\n\n1. **Explicitly define the output format**: specify exactly what the model should return (e.g., `0`/`1`, JSON object, category label list).\n2. **Include policy references when applicable**: if your workflow tracks enforcement by category or rule, require the model to return that field; for simple binary output, this can be omitted.\n3. **Be reinforced throughout the policy**: repeat the output instruction at least once near the top (in \u201cINSTRUCTIONS\u201d) and again near the bottom (before \u201cEXAMPLES\u201d) to fortify compliance during reasoning.\n\n### Binary Responses\n\nBinary output limits gpt-oss-safeguard's reasoning to a simple yes/no decision. Use this when speed matters more than understanding why the deci",
+  "content_hash": "484588d5ee9242c552f9f5386b9338d104c32c33895ef878acb7161f0de933c8",
+  "created_at": "2026-06-04T15:16:39Z",
+  "id": "src_a99262fe72de180d",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/bfb3a07989192ebe.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/gpt-oss-safeguard-guide.md"
+}

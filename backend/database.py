@@ -1,0 +1,476 @@
+import sqlite3
+from pathlib import Path
+from typing import List, Optional, Dict, Tuple
+import json
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+BACKEND_DIR = Path(__file__).resolve().parent
+load_dotenv(BACKEND_DIR.parent / 'frontend' / 'knowledge-graph-factory' / '.env.local', override=True)
+load_dotenv(BACKEND_DIR.parent / '.env.local', override=True)
+load_dotenv(BACKEND_DIR / '.env.local', override=True)
+
+DATABASE_PATH = Path(os.getenv('DATABASE_PATH', '../../gemini-cli-knowledge-graph.db'))
+
+def get_connection():
+    """Get SQLite connection"""
+    conn = sqlite3.connect(DATABASE_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+def row_to_dict(row) -> dict:
+    """Convert SQLite Row to dict"""
+    if row is None:
+        return None
+    d = dict(row)
+    # Parse JSON fields
+    json_fields = ['behaviors', 'examples', 'patterns', 'use_cases', 'best_practices',
+                   'warnings', 'alternatives', 'prerequisites', 'config', 'capabilities',
+                   'advanced_features', 'integration', 'limitations', 'performance',
+                   'conditions']
+    for field in json_fields:
+        if field in d and d[field]:
+            try:
+                d[field] = json.loads(d[field])
+            except:
+                pass
+    return d
+
+# ============================================================================
+# NODES
+# ============================================================================
+
+def get_nodes(node_type: Optional[str] = None, limit: int = 100, offset: int = 0) -> Tuple[List[dict], int]:
+    """Get nodes with optional filtering"""
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    query = 'SELECT * FROM nodes'
+    params = []
+
+    if node_type:
+        query += ' WHERE type = ?'
+        params.append(node_type)
+
+    # Get total count
+    count_query = query.replace('SELECT *', 'SELECT COUNT(*)')
+    cursor.execute(count_query, params)
+    total = cursor.fetchone()[0]
+
+    # Get nodes with pagination
+    query += ' ORDER BY name LIMIT ? OFFSET ?'
+    params.extend([limit, offset])
+    cursor.execute(query, params)
+
+    nodes = [row_to_dict(row) for row in cursor.fetchall()]
+    conn.close()
+
+    return nodes, total
+
+def get_node_by_id(node_id: str) -> Optional[dict]:
+    """Get single node by ID"""
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute('SELECT * FROM nodes WHERE id = ?', (node_id,))
+    row = cursor.fetchone()
+    conn.close()
+
+    return row_to_dict(row)
+
+def get_node_relationships(node_id: str, direction: str = 'both',
+                          edge_type: Optional[str] = None) -> dict:
+    """Get relationships for a node"""
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    result = {
+        'node_id': node_id,
+        'outgoing': [],
+        'incoming': []
+    }
+
+    # Outgoing edges
+    if direction in ['both', 'outgoing']:
+        query = '''
+            SELECT e.*, n.id as target_id, n.name as target_name, n.type as target_type
+            FROM edges e
+            JOIN nodes n ON e.to_node = n.id
+            WHERE e.from_node = ?
+        '''
+        params = [node_id]
+
+        if edge_type:
+            query += ' AND e.type = ?'
+            params.append(edge_type)
+
+        cursor.execute(query, params)
+        for row in cursor.fetchall():
+            edge = row_to_dict(row)
+            result['outgoing'].append({
+                'edge': {
+                    'id': edge['id'],
+                    'type': edge['type'],
+                    'weight': edge.get('weight', 0.5),
+                    'confidence': edge.get('confidence', None),
+                    'description': edge.get('description', '')
+                },
+                'target_node': {
+                    'id': edge['target_id'],
+                    'name': edge['target_name'],
+                    'type': edge['target_type']
+                }
+            })
+
+    # Incoming edges
+    if direction in ['both', 'incoming']:
+        query = '''
+            SELECT e.*, n.id as source_id, n.name as source_name, n.type as source_type
+            FROM edges e
+            JOIN nodes n ON e.from_node = n.id
+            WHERE e.to_node = ?
+        '''
+        params = [node_id]
+
+        if edge_type:
+            query += ' AND e.type = ?'
+            params.append(edge_type)
+
+        cursor.execute(query, params)
+        for row in cursor.fetchall():
+            edge = row_to_dict(row)
+            result['incoming'].append({
+                'edge': {
+                    'id': edge['id'],
+                    'type': edge['type'],
+                    'weight': edge.get('weight', 0.5),
+                    'confidence': edge.get('confidence', None),
+                    'description': edge.get('description', '')
+                },
+                'source_node': {
+                    'id': edge['source_id'],
+                    'name': edge['source_name'],
+                    'type': edge['source_type']
+                }
+            })
+
+    conn.close()
+    return result
+
+def update_node(node_id: str, updates: dict) -> bool:
+    """Update node fields"""
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    # Check if node exists
+    cursor.execute('SELECT id FROM nodes WHERE id = ?', (node_id,))
+    if not cursor.fetchone():
+        conn.close()
+        return False
+
+    # Build update query
+    set_clauses = []
+    params = []
+
+    for field, value in updates.items():
+        # JSON fields need to be serialized
+        if isinstance(value, (list, dict)):
+            value = json.dumps(value)
+
+        set_clauses.append(f'{field} = ?')
+        params.append(value)
+
+    params.append(node_id)
+
+    query = f'UPDATE nodes SET {", ".join(set_clauses)}, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
+    cursor.execute(query, params)
+
+    conn.commit()
+    success = cursor.rowcount > 0
+    conn.close()
+
+    return success
+
+def create_node(node_data: dict) -> Optional[str]:
+    """Create a new node"""
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    # Required fields
+    node_id = node_data.get('id')
+    node_type = node_data.get('type')
+    name = node_data.get('name')
+    description = node_data.get('description')
+
+    if not all([node_id, node_type, name, description]):
+        conn.close()
+        return None
+
+    # Optional fields
+    fields = ['id', 'type', 'name', 'description', 'complexity', 'safety',
+              'token_cost', 'use_frequency', 'syntax', 'doc_reference']
+    json_fields = ['behaviors', 'examples', 'patterns', 'use_cases', 'best_practices',
+                   'warnings', 'alternatives', 'prerequisites', 'config', 'capabilities',
+                   'advanced_features', 'integration', 'limitations', 'performance']
+
+    values = []
+    placeholders = []
+
+    for field in fields:
+        if field in node_data:
+            values.append(node_data[field])
+            placeholders.append('?')
+        else:
+            values.append(None)
+            placeholders.append('?')
+
+    for field in json_fields:
+        if field in node_data:
+            values.append(json.dumps(node_data[field]))
+            placeholders.append('?')
+        else:
+            values.append(None)
+            placeholders.append('?')
+
+    columns = fields + json_fields
+    query = f'INSERT INTO nodes ({", ".join(columns)}) VALUES ({", ".join(placeholders)})'
+
+    try:
+        cursor.execute(query, values)
+        conn.commit()
+        conn.close()
+        return node_id
+    except Exception as e:
+        conn.close()
+        print(f"Error creating node: {e}")
+        return None
+
+def delete_node(node_id: str) -> bool:
+    """Delete a node"""
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute('DELETE FROM nodes WHERE id = ?', (node_id,))
+    conn.commit()
+    success = cursor.rowcount > 0
+    conn.close()
+
+    return success
+
+# ============================================================================
+# EDGES
+# ============================================================================
+
+def get_edges(edge_type: Optional[str] = None, limit: int = 500, offset: int = 0) -> Tuple[List[dict], int]:
+    """Get edges with optional filtering"""
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    query = 'SELECT * FROM edges'
+    params = []
+
+    if edge_type:
+        query += ' WHERE type = ?'
+        params.append(edge_type)
+
+    # Get total count
+    count_query = query.replace('SELECT *', 'SELECT COUNT(*)')
+    cursor.execute(count_query, params)
+    total = cursor.fetchone()[0]
+
+    # Get edges with pagination
+    query += ' ORDER BY weight DESC LIMIT ? OFFSET ?'
+    params.extend([limit, offset])
+    cursor.execute(query, params)
+
+    edges = [row_to_dict(row) for row in cursor.fetchall()]
+    conn.close()
+
+    return edges, total
+
+def get_edge_by_id(edge_id: str) -> Optional[dict]:
+    """Get single edge by ID"""
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute('SELECT * FROM edges WHERE id = ?', (edge_id,))
+    row = cursor.fetchone()
+    conn.close()
+
+    return row_to_dict(row)
+
+def update_edge(edge_id: str, updates: dict) -> bool:
+    """Update edge fields"""
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    # Check if edge exists
+    cursor.execute('SELECT id FROM edges WHERE id = ?', (edge_id,))
+    if not cursor.fetchone():
+        conn.close()
+        return False
+
+    # Build update query
+    set_clauses = []
+    params = []
+
+    for field, value in updates.items():
+        # JSON fields need to be serialized
+        if isinstance(value, (list, dict)):
+            value = json.dumps(value)
+
+        set_clauses.append(f'{field} = ?')
+        params.append(value)
+
+    params.append(edge_id)
+
+    query = f'UPDATE edges SET {", ".join(set_clauses)}, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
+    cursor.execute(query, params)
+
+    conn.commit()
+    success = cursor.rowcount > 0
+    conn.close()
+
+    return success
+
+def create_edge(edge_data: dict) -> Optional[str]:
+    """Create a new edge"""
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    # Required fields
+    edge_id = edge_data.get('id')
+    from_node = edge_data.get('from_node')
+    to_node = edge_data.get('to_node')
+    edge_type = edge_data.get('type')
+    description = edge_data.get('description')
+
+    if not all([edge_id, from_node, to_node, edge_type, description]):
+        conn.close()
+        return None
+
+    # Optional fields
+    weight = edge_data.get('weight', 0.5)
+    confidence = edge_data.get('confidence')
+    synergy = edge_data.get('synergy')
+    impact = edge_data.get('impact')
+    anti_pattern = edge_data.get('anti_pattern')
+
+    # JSON fields
+    examples = json.dumps(edge_data['examples']) if 'examples' in edge_data else None
+    conditions = json.dumps(edge_data['conditions']) if 'conditions' in edge_data else None
+
+    try:
+        cursor.execute('''
+            INSERT INTO edges (id, from_node, to_node, type, weight, confidence,
+                             description, synergy, examples, conditions, impact, anti_pattern)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ''', (edge_id, from_node, to_node, edge_type, weight, confidence,
+              description, synergy, examples, conditions, impact, anti_pattern))
+
+        conn.commit()
+        conn.close()
+        return edge_id
+    except Exception as e:
+        conn.close()
+        print(f"Error creating edge: {e}")
+        return None
+
+def delete_edge(edge_id: str) -> bool:
+    """Delete an edge"""
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute('DELETE FROM edges WHERE id = ?', (edge_id,))
+    conn.commit()
+    success = cursor.rowcount > 0
+    conn.close()
+
+    return success
+
+# ============================================================================
+# SEARCH
+# ============================================================================
+
+def search_nodes(query: str, search_in: List[str] = ['name', 'description'],
+                node_types: Optional[List[str]] = None, limit: int = 20) -> List[dict]:
+    """Simple text search across nodes"""
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    # Build search query
+    search_clauses = []
+    params = []
+
+    for field in search_in:
+        search_clauses.append(f'{field} LIKE ?')
+        params.append(f'%{query}%')
+
+    where_clause = ' OR '.join(search_clauses)
+
+    # Add type filter if specified
+    if node_types:
+        type_placeholders = ','.join('?' * len(node_types))
+        where_clause = f'({where_clause}) AND type IN ({type_placeholders})'
+        params.extend(node_types)
+
+    sql = f'SELECT * FROM nodes WHERE {where_clause} LIMIT ?'
+    params.append(limit)
+
+    cursor.execute(sql, params)
+    results = [row_to_dict(row) for row in cursor.fetchall()]
+    conn.close()
+
+    return results
+
+# ============================================================================
+# STATS
+# ============================================================================
+
+def get_stats() -> dict:
+    """Get knowledge graph statistics"""
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    stats = {}
+
+    # Node stats
+    cursor.execute('SELECT COUNT(*) FROM nodes')
+    stats['nodes'] = {'total': cursor.fetchone()[0]}
+
+    cursor.execute('SELECT type, COUNT(*) as count FROM nodes GROUP BY type ORDER BY count DESC')
+    stats['nodes']['by_type'] = {row[0]: row[1] for row in cursor.fetchall()}
+
+    cursor.execute('SELECT complexity, COUNT(*) as count FROM nodes WHERE complexity IS NOT NULL GROUP BY complexity')
+    stats['nodes']['by_complexity'] = {row[0]: row[1] for row in cursor.fetchall()}
+
+    # Edge stats
+    cursor.execute('SELECT COUNT(*) FROM edges')
+    stats['edges'] = {'total': cursor.fetchone()[0]}
+
+    cursor.execute('SELECT type, COUNT(*) as count FROM edges GROUP BY type ORDER BY count DESC')
+    stats['edges']['by_type'] = {row[0]: row[1] for row in cursor.fetchall()}
+
+    cursor.execute('SELECT AVG(weight), MAX(weight), MIN(weight) FROM edges')
+    row = cursor.fetchone()
+    stats['edges']['avg_weight'] = round(row[0], 2) if row[0] else 0
+    stats['edges']['max_weight'] = row[1] if row[1] else 0
+    stats['edges']['min_weight'] = row[2] if row[2] else 0
+
+    # Most connected nodes
+    cursor.execute('''
+        SELECT n.id, n.name, COUNT(*) as connections
+        FROM nodes n
+        LEFT JOIN edges e ON n.id = e.from_node OR n.id = e.to_node
+        GROUP BY n.id
+        ORDER BY connections DESC
+        LIMIT 5
+    ''')
+    stats['most_connected'] = [
+        {'id': row[0], 'name': row[1], 'connections': row[2]}
+        for row in cursor.fetchall()
+    ]
+
+    conn.close()
+    return stats

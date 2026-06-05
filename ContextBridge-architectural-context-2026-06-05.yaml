@@ -1,0 +1,411 @@
+system:
+  chosen_name: ContextBridge
+  date: "2026-06-05"
+  purpose: >
+    Provider-agnostic collaboration layer that lets an AI-side agent inspect
+    the user's current graph context, read user messages, send responses,
+    highlight graph nodes, and request or execute constrained graph operations.
+  status: partially_integrated
+  naming_notes:
+    rationale: >
+      "ContextBridge" describes the core mechanism: the UI publishes active
+      graph context and chat state, while AI-side tools consume and respond
+      through backend APIs and WebSocket broadcasts.
+
+repository:
+  root: /data/data/com.termux/files/home/kg-factory
+  backend:
+    app: backend/main.py
+    collaboration_manager: backend/collaboration.py
+    database_access: backend/database.py
+    env_files:
+      - backend/.env
+      - backend/.env.local
+  frontend:
+    app_shell: frontend/knowledge-graph-factory/App.tsx
+    layout_state_owner: frontend/knowledge-graph-factory/components/Layout.tsx
+    graph_canvas: frontend/knowledge-graph-factory/components/GraphView.tsx
+    chat_panel: frontend/knowledge-graph-factory/components/ChatPanel.tsx
+    api_client: frontend/knowledge-graph-factory/services/apiClient.ts
+    websocket_client: frontend/knowledge-graph-factory/services/websocket.ts
+    shared_types: frontend/knowledge-graph-factory/types.ts
+  ai_side_helpers:
+    context_reader: claude_integration/kg_context.py
+    command_sender: claude_integration/kg_execute.py
+    helper_docs: claude_integration/README.md
+
+capabilities:
+  implemented:
+    - User graph clicks update an active_node and selected_nodes context record.
+    - Multi-node UI selections update selected_nodes for AI-assisted workflows.
+    - User chat messages are persisted in collaboration_messages.
+    - Chat messages can carry the current graph context into the backend.
+    - AI-side helper can fetch current context through REST.
+    - AI-side helper can fetch recent user messages through REST.
+    - AI-side helper can send messages back to the UI.
+    - AI responses can request node highlighting in the graph UI.
+    - Backend broadcasts context and chat updates over WebSocket.
+    - Backend has command plumbing for graph mutations.
+  partially_implemented:
+    - Unread/read message semantics exist in CollaborationManager but are not exposed as REST endpoints.
+    - The helper named get_unread_messages currently reads recent messages and filters sender client-side.
+    - WebSocket is used by the frontend mainly for AI responses, not as the only transport.
+    - WebSocket message typing in frontend is narrower than backend broadcast types.
+  not_literal_webhooks:
+    note: >
+      The current implementation is REST API plus WebSocket broadcast. If the
+      future design needs external callbacks, event subscriptions, or outbound
+      HTTP delivery to AI tools, that should be treated as a new webhook layer
+      built on top of the current collaboration event model.
+
+backend_components:
+  CollaborationManager:
+    file: backend/collaboration.py
+    responsibilities:
+      - Create and manage collaboration_context table.
+      - Create and manage collaboration_messages table.
+      - Create and manage collaboration_commands table.
+      - Store latest graph/UI context snapshots.
+      - Store chat messages from user and AI-side agents.
+      - Track unread state internally.
+      - Track active WebSocket connections.
+      - Broadcast JSON messages to connected clients.
+    important_methods:
+      update_context:
+        purpose: Persist a new context snapshot.
+        stores:
+          - active_node
+          - selected_nodes
+          - view_mode
+          - filters
+          - user_message
+          - timestamp
+      get_current_context:
+        purpose: Return latest context snapshot.
+      add_message:
+        purpose: Persist user or AI-side chat message.
+      get_recent_messages:
+        purpose: Return recent messages from both senders.
+      get_unread_messages:
+        purpose: Return unread messages for a recipient.
+        caveat: Not currently exposed through backend/main.py.
+      mark_messages_read:
+        purpose: Mark message ids read.
+        caveat: Not currently exposed through backend/main.py.
+
+data_model:
+  collaboration_context:
+    source: backend/collaboration.py
+    columns:
+      id: INTEGER PRIMARY KEY AUTOINCREMENT
+      active_node: TEXT
+      selected_nodes: TEXT JSON array
+      view_mode: TEXT
+      filters: TEXT JSON object
+      user_message: TEXT
+      timestamp: TEXT ISO-like datetime
+    semantics:
+      - Append-only snapshots.
+      - Current state is latest row by descending id.
+  collaboration_messages:
+    source: backend/collaboration.py
+    columns:
+      id: INTEGER PRIMARY KEY AUTOINCREMENT
+      sender: TEXT user_or_ai_agent
+      message: TEXT
+      highlight_nodes: TEXT JSON array
+      action_required: BOOLEAN
+      timestamp: TEXT ISO-like datetime
+      read: BOOLEAN
+    semantics:
+      - Persists bidirectional chat messages.
+      - read is stored but not wired to public REST routes.
+  collaboration_commands:
+    source: backend/collaboration.py
+    columns:
+      id: INTEGER PRIMARY KEY AUTOINCREMENT
+      command_type: TEXT
+      node_id: TEXT
+      edge_id: TEXT
+      updates: TEXT JSON object
+      reason: TEXT
+      status: TEXT pending_executed_failed
+      result: TEXT
+      timestamp: TEXT ISO-like datetime
+    semantics:
+      - Intended for AI-side graph operation requests.
+      - Should remain constrained because command APIs are powerful.
+
+api_endpoints:
+  context:
+    get_current:
+      method: GET
+      path: /api/context
+      file: backend/main.py
+      consumers:
+        - claude_integration/kg_context.py
+        - future_provider_agnostic_agent_tools
+      returns:
+        active_node: string_or_null
+        selected_nodes: string_array
+        view_mode: string
+        filters: object
+        user_message: string_or_null
+        timestamp: string_or_null
+    update:
+      method: POST
+      path: /api/context
+      file: backend/main.py
+      producers:
+        - frontend/knowledge-graph-factory/components/Layout.tsx
+      body:
+        active_node: optional_string
+        selected_nodes: optional_string_array
+        view_mode: optional_string
+        filters: optional_object
+        user_message: optional_string
+      side_effects:
+        - Persists context snapshot.
+        - Broadcasts type=context_updated over WebSocket.
+  chat:
+    user_to_ai:
+      method: POST
+      path: /api/chat
+      file: backend/main.py
+      producers:
+        - frontend/knowledge-graph-factory/components/ChatPanel.tsx
+      body:
+        message: string
+        context: optional_object
+      side_effects:
+        - Updates context with user_message when context is provided.
+        - Persists sender=user message.
+        - Broadcasts type=user_message over WebSocket.
+    ai_to_user:
+      method: POST
+      path: /api/chat/claude
+      provider_agnostic_future_name: /api/chat/agent
+      file: backend/main.py
+      producers:
+        - claude_integration/kg_execute.py
+        - future_provider_agnostic_agent_tools
+      body:
+        message: string
+        highlight_nodes: optional_string_array
+        action_required: boolean
+      side_effects:
+        - Persists sender=claude message.
+        - Broadcasts type=claude_response over WebSocket.
+      caveat: Endpoint and sender names are currently Claude-specific.
+    recent_messages:
+      method: GET
+      path: /api/messages
+      file: backend/main.py
+      query:
+        limit: integer default_50
+      returns:
+        messages: message_array
+      caveat: Returns recent messages, not unread-only messages.
+  websocket:
+    collaboration:
+      protocol: ws
+      path: /ws/collaboration
+      file: backend/main.py
+      initial_server_message:
+        type: context
+        context: latest_context
+      client_messages:
+        - type: ping
+        - type: request_context
+        - type: user_message
+      server_broadcast_types_seen:
+        - context
+        - context_updated
+        - user_message
+        - claude_response
+        - database_updated
+      frontend_consumer:
+        file: frontend/knowledge-graph-factory/services/websocket.ts
+        caveat: Frontend WebSocketMessage type only models a subset of server messages.
+  command:
+    execute:
+      method: POST
+      path: /api/command
+      file: backend/main.py
+      purpose: Execute AI-side graph command requests.
+      risk: High privilege mutation interface; keep constrained and auditable.
+
+frontend_flow:
+  context_owner:
+    file: frontend/knowledge-graph-factory/components/Layout.tsx
+    state:
+      - selectedItem
+      - selectedNodes
+      - context
+    functions:
+      syncContext:
+        behavior: Updates local context and POSTs to /api/context.
+      handleElementClick:
+        behavior: >
+          On node click, toggles node id in selectedNodes, sets active_node to
+          latest selected node, and syncs context.
+      handlePaneClick:
+        behavior: Clears active item and selected_nodes, then syncs empty graph context.
+      handleSelectionChange:
+        behavior: >
+          On ReactFlow multi-selection, syncs selected node ids when more than
+          one node is selected.
+  graph_canvas:
+    file: frontend/knowledge-graph-factory/components/GraphView.tsx
+    behavior:
+      - Loads nodes, edges, and saved positions.
+      - Emits node clicks to Layout.
+      - Emits selection changes to Layout.
+      - Visually highlights selected and AI-highlighted nodes.
+  chat_panel:
+    file: frontend/knowledge-graph-factory/components/ChatPanel.tsx
+    behavior:
+      - Loads recent messages from /api/messages.
+      - Sends user message and current context to /api/chat.
+      - Connects to /ws/collaboration.
+      - Handles claude_response messages and applies highlight_nodes.
+
+ai_side_flow:
+  read_context:
+    script: claude_integration/kg_context.py
+    command: python3 kg_context.py
+    endpoint: GET /api/context
+    output:
+      - active node
+      - selected nodes
+      - user message
+      - view mode
+      - filters
+  read_messages:
+    script: claude_integration/kg_context.py
+    command: python3 kg_context.py --messages
+    endpoint: GET /api/messages
+    caveat: Reads recent user messages, not true unread queue.
+  send_message:
+    script: claude_integration/kg_execute.py
+    command_shape: python3 kg_execute.py msg "message" --highlight node_id --action-required
+    endpoint: POST /api/chat/claude
+    caveat: Naming is Claude-specific; should be generalized for provider agnosticism.
+  mutate_graph:
+    script: claude_integration/kg_execute.py
+    endpoint: POST /api/command
+    caveat: Requires careful authorization, audit trail, and review policy.
+
+data_flows:
+  node_click_to_ai_visibility:
+    - User clicks a graph node in GraphView.
+    - GraphView calls Layout.handleElementClick.
+    - Layout toggles selectedNodes and sets active_node.
+    - Layout.syncContext calls frontend apiClient.updateContext.
+    - apiClient POSTs /api/context.
+    - Backend CollaborationManager persists collaboration_context snapshot.
+    - Backend broadcasts context_updated over WebSocket.
+    - AI-side helper can later GET /api/context to see current active_node and selected_nodes.
+  multi_select_to_ai_visibility:
+    - User shift-selects or drag-selects nodes in ReactFlow.
+    - GraphView onSelectionChange emits selected node ids.
+    - Layout.handleSelectionChange syncs selected_nodes when count is greater than one.
+    - Backend stores selected_nodes in collaboration_context.
+  user_message_to_ai:
+    - User types message in ChatPanel.
+    - ChatPanel optimistically appends local user message.
+    - ChatPanel calls sendMessage(message, context).
+    - apiClient POSTs /api/chat with message and current context.
+    - Backend updates collaboration_context with user_message.
+    - Backend stores collaboration_messages row with sender=user.
+    - AI-side helper reads messages using GET /api/messages.
+  ai_response_to_user:
+    - AI-side helper POSTs /api/chat/claude with message and optional highlight_nodes.
+    - Backend stores collaboration_messages row with sender=claude.
+    - Backend broadcasts claude_response over WebSocket.
+    - ChatPanel receives claude_response and appends it to chat UI.
+    - ChatPanel calls onHighlightNodes when highlight_nodes are present.
+    - GraphView renders visual highlights for those node ids.
+  future_true_webhook_flow:
+    - Backend records collaboration event in an event log.
+    - Subscription layer matches event type to registered webhook targets.
+    - Backend signs outbound webhook payload.
+    - Backend retries delivery with idempotency key.
+    - Agent provider or local bridge acknowledges event.
+    - Backend stores delivery status and exposes inspection endpoint.
+
+provider_agnostic_refactor_targets:
+  rename_or_alias:
+    - current: /api/chat/claude
+      future: /api/chat/agent
+    - current: sender=claude
+      future: sender=agent
+    - current: ClaudeMessage
+      future: AgentMessage
+    - current: claude_integration/
+      future: agent_integration/ or ai_integration/
+    - current: claude_response
+      future: agent_response
+  compatibility_policy:
+    - Keep old Claude-specific routes as aliases during transition.
+    - Add provider-neutral routes and message types first.
+    - Update frontend to handle both claude_response and agent_response.
+    - Update helper scripts or add new provider-neutral wrappers.
+
+deep_dive_questions:
+  architecture:
+    - Should ContextBridge remain REST plus WebSocket, or add true outbound webhooks?
+    - Is the source of truth the latest context row, an event log, or both?
+    - Should WebSocket become the primary live transport for AI-side agents too?
+  product:
+    - What exact user actions should be visible to AI: click, hover, selection, viewport, filters, search, panel state?
+    - Should AI see chat history, only unread messages, or scoped conversation threads?
+    - Should context updates be automatic, explicit, or privacy-gated?
+  security:
+    - Which endpoints require authentication before broader use?
+    - How should command execution be constrained and reviewed?
+    - Should outbound webhooks use HMAC signatures and replay protection?
+    - What audit log is required for AI-visible user state and AI-triggered mutations?
+  implementation:
+    - Add GET /api/messages/unread?recipient=agent.
+    - Add POST /api/messages/read with message_ids.
+    - Add event ids and idempotency keys to collaboration events.
+    - Normalize WebSocket message types across backend and frontend.
+    - Add provider-neutral AgentMessage model and route aliases.
+    - Add tests for context update, chat send, unread read, and WebSocket broadcast.
+
+testing_notes:
+  manual_smoke:
+    - Start backend with python main.py from backend/.
+    - Start frontend with npm run dev from frontend/knowledge-graph-factory/.
+    - Click one graph node and call GET /api/context.
+    - Multi-select graph nodes and call GET /api/context.
+    - Send chat message and call GET /api/messages.
+    - Run python3 claude_integration/kg_context.py.
+    - Run python3 claude_integration/kg_context.py --messages.
+    - Run python3 claude_integration/kg_execute.py msg "test" --highlight some_node_id.
+  automated_targets:
+    - Backend unit tests for CollaborationManager.
+    - FastAPI tests for /api/context and /api/messages.
+    - Frontend build after API type updates.
+    - WebSocket integration test for context and agent response event shapes.
+
+risks_and_gaps:
+  - No public unread-only endpoint despite unread support in CollaborationManager.
+  - No public mark-read endpoint despite mark_messages_read support in CollaborationManager.
+  - Claude-specific names reduce provider agnosticism.
+  - WebSocket frontend type is incomplete relative to backend broadcast messages.
+  - /api/command is powerful and should remain constrained.
+  - Current context is append-only latest-row state, not a normalized event stream.
+  - Literal webhook delivery does not exist yet.
+  - No explicit auth or signing model documented for collaboration events.
+
+recommended_next_session_scope:
+  title: ContextBridge FastAPI plus WebSocket/Webhook Architecture Deep Dive
+  objectives:
+    - Decide whether to add true outbound webhooks or formalize WebSocket-only collaboration.
+    - Generalize Claude-specific routes and sender labels to provider-neutral agent terminology.
+    - Implement unread/read message endpoints.
+    - Define event envelope schema for context_updated, user_message, agent_response, and database_updated.
+    - Define security model for agent reads and mutation commands.
+    - Add focused tests for context, messages, and event delivery.

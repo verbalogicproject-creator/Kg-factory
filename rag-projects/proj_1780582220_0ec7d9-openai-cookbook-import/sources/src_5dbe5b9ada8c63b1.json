@@ -1,0 +1,14 @@
+{
+  "content": "## `AGENTS.md`\n\n[`AGENTS.md`](https://github.com/openai/agents.md) is a simple format for guiding coding agents such as Codex. We describe a term that users can use as a shorthand and a simple rule for when to use planning documents. Here, we call it an \"ExecPlan\". Note that this is an arbitrary term, Codex has not been trained on it. This shorthand can then be used when prompting Codex to direct it to a particular definition of a plan.\n\nHere's an `AGENTS.md` section instructing an agent about when to use a plan:\n\n```md\n",
+  "content_hash": "a32969eaccd46b3054882fb6d8d002d0c474c7944966e65c93e1dc49bee2dc1f",
+  "created_at": "2026-06-04T14:10:22Z",
+  "id": "src_5dbe5b9ada8c63b1",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/75a815f3896c36c3.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/codex_exec_plans.md"
+}

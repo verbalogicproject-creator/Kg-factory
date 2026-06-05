@@ -1,0 +1,14 @@
+{
+  "content": "ue function / discriminator / verifier model to pick the best one.\n\n[![Faithful reasoning](/images/faithful-reasoning_fig7.png)\n<br>Source: _Faithful Reasoning Using Large Language Models_ by Antonia Creswell et al. (2022)](https://arxiv.org/abs/2208.14271)\n\nIn addition to these two extensions, the authors also use a trick to reduce hallucination of fake facts. Rather than asking the model to write out factual sentences, they fine-tune a model to work with sentence labels (e.g., sen1) instead. This helps prevent the model from hallucinating fake facts not mentioned in the prompt context.\n\n[![Faithful reasoning](/images/faithful-reasoning_fig4.png)\n<br>Source: _Faithful Reasoning Using Large Language Models_ by Antonia Creswell et al. (2022)](https://arxiv.org/abs/2208.14271)\n\n#### Results\n\nThe authors evaluated their technique on two benchmarks: the ProofWriter task (not shown) and [EntailmentBankQA](https://allenai.org/data/entailmentbank) (shown). The technique increased accuracy substantially, especially on harder reasoning problems.\n\n![Faithful reasoning](/images/faithful-reasoning_tab2.png)\n<br>Source: _Faithful Reasoning Using Large Language Models_ by Antonia Creswell et al.",
+  "content_hash": "0026be4599effeef223a10f6c6ea91daa51821e07faa83862e51eda02a35d4dc",
+  "created_at": "2026-06-04T14:10:21Z",
+  "id": "src_45eda890653f5946",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/51e18406bf0b9708.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/techniques_to_improve_reliability.md"
+}

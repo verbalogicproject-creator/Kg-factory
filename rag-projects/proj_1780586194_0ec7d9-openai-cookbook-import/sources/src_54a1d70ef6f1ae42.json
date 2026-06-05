@@ -1,0 +1,14 @@
+{
+  "content": "hniques in terms of probabilistic programming, where systems comprise unreliable components       | [Language Model Cascades](https://arxiv.org/abs/2207.10342)                                                                               | 2022 Jul |\n| You can eliminate hallucination with sentence label manipulation, and you can reduce wrong answers with a 'halter' prompt      | [Faithful Reasoning Using Large Language Models](https://arxiv.org/abs/2208.14271)                                                        | 2022 Aug |\n",
+  "content_hash": "573aaef573a3a2e3ca7ef40caf17293b20ef62924d380e63351da26409aa6bba",
+  "created_at": "2026-06-04T15:16:38Z",
+  "id": "src_54a1d70ef6f1ae42",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/a98ffce8663c4175.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/techniques_to_improve_reliability.md"
+}

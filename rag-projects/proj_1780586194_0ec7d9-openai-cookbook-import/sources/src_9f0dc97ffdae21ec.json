@@ -1,0 +1,14 @@
+{
+  "content": "## `PLANS.md`\n\nBelow is the entire document. The prompting in this document was carefully chosen to provide significant amounts of feedback to users and to guide the model to implement precisely what a plan specifies. Users may find that they benefit from customizing the file to meet their needs, or to add or remove required sections.\n\n~~~md\n",
+  "content_hash": "776d4d6b43289a57f13e248b7a21ab74ad403c96d9dd96e39c907e38df3e647f",
+  "created_at": "2026-06-04T15:16:35Z",
+  "id": "src_9f0dc97ffdae21ec",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/23f756ed4139f3e2.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/codex_exec_plans.md"
+}

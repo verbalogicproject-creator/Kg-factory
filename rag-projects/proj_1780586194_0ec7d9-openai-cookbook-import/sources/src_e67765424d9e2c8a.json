@@ -1,0 +1,14 @@
+{
+  "content": "## Introduction\n\nChatGPT workspace agents are shared agents that can run repeatable workflows across ChatGPT and independently complete end-to-end tasks. They can use connected apps, follow skills, run on a schedule, and they can be shared with your colleagues in your workspace.\n\nIn this cookbook, we'll build a workspace agent that supports a sales team. Sales teams often spend time manually pulling account notes, recent customer feedback, product usage metrics, and company news to prepare for upcoming customer meetings.\n\nWe'll build a workspace agent that helps our sales team more efficiently prepare for their sales meetings by automatically generating meeting briefs ahead of upcoming customer calls, backed by up-to-date customer data. Specifically, our agent will run each day to check tomorrow's customer meetings, gather recent account context from SharePoint, and search the web for recent company news and background information on each attendee. Our agent will generate a meeting brief, save it down as a SharePoint doc, and send us an executive summary.\n\nOnce our agent is deployed, it will run automatically each day, and we can also invoke it on-demand in ChatGPT.\n\n",
+  "content_hash": "2cd9e1036d22c1402ccad11a6abd844029d0f143528f4c89a7215e3fd57bd0a2",
+  "created_at": "2026-06-04T15:16:34Z",
+  "id": "src_e67765424d9e2c8a",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/042f8ab346797db0.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/chatgpt-agents-sales-meeting-prep.md"
+}

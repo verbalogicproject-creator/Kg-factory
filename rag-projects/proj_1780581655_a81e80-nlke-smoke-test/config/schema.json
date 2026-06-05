@@ -1,0 +1,46 @@
+{
+  "entity_types": [
+    {
+      "description": "Important topic, idea, or term",
+      "name": "Concept"
+    },
+    {
+      "description": "Document or imported source",
+      "name": "Source"
+    },
+    {
+      "description": "Text segment with provenance",
+      "name": "Chunk"
+    },
+    {
+      "description": "Specific assertion from a source",
+      "name": "Claim"
+    },
+    {
+      "description": "Step or process described by sources",
+      "name": "Workflow"
+    }
+  ],
+  "relation_types": [
+    {
+      "description": "Source or chunk mentions an entity",
+      "name": "mentions"
+    },
+    {
+      "description": "Evidence supports an entity or claim",
+      "name": "supports"
+    },
+    {
+      "description": "Prerequisite relationship",
+      "name": "requires"
+    },
+    {
+      "description": "Hierarchical containment",
+      "name": "part_of"
+    },
+    {
+      "description": "General semantic relationship",
+      "name": "related_to"
+    }
+  ]
+}

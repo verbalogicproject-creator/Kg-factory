@@ -1,0 +1,14 @@
+{
+  "content": "ntially generating multiple messages in one go. The general structure of a message is as follows:\n\n```\n<|start|>{header}<|message|>{content}<|end|>\n```\n\nThe `{header}` contains a series of meta information including the [role](#roles). `<|end|>` represents the end of a fully completed message but the model might also use other stop tokens such as `<|call|>` for tool calling and `<|return|>` to indicate the model is done with the completion.\n\n### Chat conversation format\n\nFollowing the message format above the most basic chat format consists of a `user` message and the beginning of an `assistant` message.\n\n#### Example input\n\n```\n<|start|>user<|message|>What is 2 + 2?<|end|>\n<|start|>assistant\n```\n\nThe output will begin by specifying the `channel`. For example `analysis` to output the chain of thought. The model might output multiple messages (primarily chain of thought messages) for which it uses the `<|end|>` token to separate them.\n\nOnce its done generating it will stop with either a `<|return|>` token indicating it\u2019s done generating the final answer, or `<|call|>` indicating that a tool call needs to be performed. In either way this indicates that you should stop inference.\n\n###",
+  "content_hash": "6c35943d6fc3c090079e0cbb46aa0d32bf80b4696838928e58af4bb3619741a2",
+  "created_at": "2026-06-04T14:10:21Z",
+  "id": "src_e4116ce9a9bca3df",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/39ad8bd07a5a47ff.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/openai-harmony.md"
+}

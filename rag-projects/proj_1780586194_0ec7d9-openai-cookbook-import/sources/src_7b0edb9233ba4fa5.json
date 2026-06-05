@@ -1,0 +1,14 @@
+{
+  "content": "## Prompt format\n\nIf you choose to build your own renderer, you\u2019ll need to adhere to the following format.\n\n### Special Tokens\n\nThe model uses a set of special tokens to identify the structure of your input. If you are using [tiktoken](https://github.com/openai/tiktoken) these tokens are encoded in the `o200k_harmony` encoding. All special tokens follow the format `<|type|>`.\n\n| Special token           | Purpose                                                                                                                                     | Token ID |\n| :---------------------- | :------------------------------------------------------------------------------------------------------------------------------------------ | :------- |\n| <&#124;start&#124;>     | Indicates the beginning of a [message](#message-format). Followed by the \u201cheader\u201d information of a message starting with the [role](#roles) | `200006` |\n| <&#124;end&#124;>       | Indicates the end of a [message](#message-format)                                                                                           | `200007` |\n| <&#124;message&#124;>   | Indicates the transition from the message \u201cheader\u201d to the actual con",
+  "content_hash": "662b04c03583d5c176db0edb61cf064ebd0385459c781919b586552995b8c00e",
+  "created_at": "2026-06-04T15:16:36Z",
+  "id": "src_7b0edb9233ba4fa5",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/4d203c3026be76e3.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/openai-harmony.md"
+}

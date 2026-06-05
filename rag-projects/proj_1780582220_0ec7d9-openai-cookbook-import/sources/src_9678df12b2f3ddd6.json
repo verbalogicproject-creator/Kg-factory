@@ -1,0 +1,14 @@
+{
+  "content": "oss-safeguard separates its response into two parts:\n\n1. **Reasoning channel:** Where the model reasons through the policy, considers edge cases, and explains its logic\n2. **Output channel**: The formatted classification decision you specified\n\nThrough harmony, you can control how deeply oss-safeguard reasons by setting the `reasoning_effort` parameter in your system message to `low`, `medium`, or `high`. The model uses `medium` by default if it is not set. Higher reasoning effort allows oss-safeguard to consider more factors, trace through multiple policy sections, and handle complex interactions between rules. Lower effort provides faster responses for straightforward classifications.\n\nIf you're using [**vLLM**](https://docs.vllm.ai/en/latest/) (recommended for most users) or another inference solution that provides chat message inputs, the harmony format is applied automatically when you format requests as [chat messages](https://docs.vllm.ai/en/v0.7.0/getting_started/examples/chat.html):\n\n- **System message:** Your policy prompt (include Reasoning: high or similar in the system message to control reasoning effort).\n- **User message:** The content to classify.\n\n",
+  "content_hash": "1248040f433668918f9313e34d3560a82bd7bd08a8dc18b2ed340b397c8beba1",
+  "created_at": "2026-06-04T14:10:22Z",
+  "id": "src_9678df12b2f3ddd6",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/7e7bf8da5d74e7b2.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/gpt-oss-safeguard-guide.md"
+}

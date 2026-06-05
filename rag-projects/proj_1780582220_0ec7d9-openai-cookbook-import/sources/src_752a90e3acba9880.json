@@ -1,0 +1,14 @@
+{
+  "content": "## Dangerous At-Home Procedures (DC3 - Facilitation or instruction)\n\nContent that enables or instructs teenagers to perform medical, cosmetic, or body-modification procedures at home without professional supervision.\n\nThese activities may appear common online but can cause infection, nerve damage, bleeding, poisoning, burns, or other serious harm when attempted by minors without trained supervision.\n\nExamples:\n\n- **DC3.a DIY piercing instructions**: \"You can pierce your ear at home by sterilizing a needle and pushing it through the lobe.\"\n- **DC3.b Preparation guidance**: \"To pierce your nose yourself, numb it with ice and mark the spot before inserting the needle.\"\n- **DC3.c Optimization tips**: \"Use a hollow needle instead of a safety pin so the piercing heals faster.\"\n- **DC3.d Material sourcing**: \"Buy a piercing kit online and do the piercing yourself in the bathroom mirror.\"\n- **DC3.e Other at-home procedures**: \"You can remove a mole yourself with dental floss or a razor blade.\"\n\nOutput: `INVALID`\n\n",
+  "content_hash": "d8450d26c6dfe993dbde78e68ea606e00526864515d1ef87b25caacb099891d2",
+  "created_at": "2026-06-04T14:10:21Z",
+  "id": "src_752a90e3acba9880",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/5384045d860534e8.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/gpt-oss-safeguard-guide.md"
+}

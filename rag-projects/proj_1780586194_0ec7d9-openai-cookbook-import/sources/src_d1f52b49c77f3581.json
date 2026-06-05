@@ -1,0 +1,14 @@
+{
+  "content": "# Contributing the the cookbook\n\nThe OpenAI Cookbook is a collection of useful patterns and examples of working with the OpenAI platform, provided as a community resource.\n\n> Contributions are reviewed on a best-effort basis - we can't provide guarantees around when or if content contributions will be reviewed or merged.\n\nStay tuned to this page for further guidance on cookbook contributions as they become available \ud83d\ude4f\n",
+  "content_hash": "2bb5ff130d9de016497b846909f543594074fc9fce631349699319d0e8f3f965",
+  "created_at": "2026-06-04T15:16:38Z",
+  "id": "src_d1f52b49c77f3581",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/a4795ac6520d8385.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "CONTRIBUTING.md"
+}

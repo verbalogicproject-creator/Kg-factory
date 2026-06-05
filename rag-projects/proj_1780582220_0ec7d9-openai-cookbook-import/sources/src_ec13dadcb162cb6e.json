@@ -1,0 +1,14 @@
+{
+  "content": "rase the final answer as \"Because of {reasons}, the answer is likely {yes or no}.\"\n\nBecause the Toyota Prius Prime meets all of the criteria for a federal tax credit, the answer is likely yes.\n```\n\n### Few-shot examples\n\n#### Method\n\nPrompting the model to reason out its answers can be done in many ways. One way is to demonstrate with a few examples ('few-shot'), as studied by [Jason Wei and Denny Zhou et al. from Google](https://ai.googleblog.com/2022/05/language-models-perform-reasoning-via.html). Here's an example few-shot chain-of-thought prompt:\n\n[![chain of thought example](/images/chain_of_thought_fig1.png)\n<br>Source: _Chain of Thought Prompting Elicits Reasoning in Large Language Models_ Jason Wei and Denny Zhou et al. (2022)](https://ai.googleblog.com/2022/05/language-models-perform-reasoning-via.html)\n\nMore demonstrations of reasoning chains written by human labelers:\n\n[![chain of thought example](/images/chain_of_thought_fig3.png)\n<br>Source: _Chain of Thought Prompting Elicits Reasoning in Large Language Models_ Jason Wei and Denny Zhou et al. (2022)](https://ai.googleblog.com/2022/05/language-models-perform-reasoning-via.html)\n\n[(Note that it has been called into ques",
+  "content_hash": "fcbc9e2ab349fab48c0d19883f41e49f39cfe8db8faa010402033da62a1c29f5",
+  "created_at": "2026-06-04T14:10:23Z",
+  "id": "src_ec13dadcb162cb6e",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/c8dd9e427e7e692b.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/techniques_to_improve_reliability.md"
+}

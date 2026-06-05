@@ -1,0 +1,14 @@
+{
+  "content": "## Extensions\n\n### Self-consistency\n\n#### Method\n\nFor tasks with a discrete set of answers, one simple way to improve reliability is to sample multiple explanations & answers from the model (using a positive temperature) and then pick the final answer that appears most often.\n\n[![Self-consistency method](/images/self-consistency_fig1.png)\n<br>Source: _Self-Consistency Improves Chain of Thought Reasoning in Language Models_ by Xuezhi Wang et al. (2022)](https://arxiv.org/abs/2203.11171)\n\n#### Results\n\nThis technique lifted accuracies by anywhere from 1 to 24 percentage points on a suite of math and reasoning benchmarks. (Plotted below are results from Google's LaMDA model; using Google's larger PaLM model, the baselines were higher but the gains were a bit smaller.)\n\n[![Self-consistency results](/images/self-consistency_fig3.png)\n<br>Source: _Self-Consistency Improves Chain of Thought Reasoning in Language Models_ by Xuezhi Wang et al. (2022)](https://arxiv.org/abs/2203.11171)\n\n#### Implications\n\nAlthough this technique is simple to implement, it can be costly. Generating a set of 10 answers will increase your costs by 10x.\n\nAlso, as with many of these techniques, it applies only to",
+  "content_hash": "bb5b4b41e4b153bc446e3c42383aeada1eaa88b471943b2effc887d6ba4813fb",
+  "created_at": "2026-06-04T15:16:35Z",
+  "id": "src_7efa2ef250afc51d",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/1bc4a107ee6371cb.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/techniques_to_improve_reliability.md"
+}

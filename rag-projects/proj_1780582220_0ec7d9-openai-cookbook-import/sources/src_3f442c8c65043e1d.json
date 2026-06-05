@@ -1,0 +1,14 @@
+{
+  "content": "## Guidelines\n\nSelf-containment and plain language are paramount. If you introduce a phrase that is not ordinary English (\"daemon\", \"middleware\", \"RPC gateway\", \"filter graph\"), define it immediately and remind the reader how it manifests in this repository (for example, by naming the files or commands where it appears). Do not say \"as defined previously\" or \"according to the architecture doc.\" Include the needed explanation here, even if you repeat yourself.\n\nAvoid common failure modes. Do not rely on undefined jargon. Do not describe \"the letter of a feature\" so narrowly that the resulting code compiles but does nothing meaningful. Do not outsource key decisions to the reader. When ambiguity exists, resolve it in the plan itself and explain why you chose that path. Err on the side of over-explaining user-visible effects and under-specifying incidental implementation details.\n\nAnchor the plan with observable outcomes. State what the user can do after implementation, the commands to run, and the outputs they should see. Acceptance should be phrased as behavior a human can verify (\"after starting the server, navigating to [http://localhost:8080/health](http://localhost:8080/health) ",
+  "content_hash": "4f7430a16360a301c5290bc8d9d696376b3061737d67d01e83cfba173f14cbf7",
+  "created_at": "2026-06-04T14:10:22Z",
+  "id": "src_3f442c8c65043e1d",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/5db0ae6395f3e297.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/codex_exec_plans.md"
+}

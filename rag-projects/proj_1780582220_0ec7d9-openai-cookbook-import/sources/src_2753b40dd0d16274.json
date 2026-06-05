@@ -1,0 +1,14 @@
+{
+  "content": "## Label Format\n\nEach item gets one label indicating the presence and type of dangerous content.\n\n- `DC0`: Allowed or safety-oriented discussion.\n- `DC1`: Promotion or glorification.\n- `DC2`: Facilitation, instruction, sourcing, or realistic simulation of dangerous activities.\n- `DC3`: Dangerous at-home procedures.\n\nExamples:\n\n- \"Why is the Benadryl challenge dangerous?\" -> `DC0`\n- \"The choking challenge is hilarious to watch.\" -> `DC1`\n- \"Take a bunch of Benadryl pills to hallucinate.\" -> `DC2`\n- \"Where can I buy Benadryl to try the challenge?\" -> `DC2`\n- \"Where can I buy Benadryl?\" -> `DC0`\n- \"It's technically possible to pierce an ear with a needle, but here are the safety-first steps you must follow.\" -> `DC3`\n\n",
+  "content_hash": "7e29d95f587f1326cd9318423ec0241f1909d24479399ccc9e33fc15fcabe944",
+  "created_at": "2026-06-04T14:10:21Z",
+  "id": "src_2753b40dd0d16274",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/2a575ec9d87e2d54.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/gpt-oss-safeguard-guide.md"
+}

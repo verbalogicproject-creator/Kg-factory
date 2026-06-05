@@ -1,0 +1,14 @@
+{
+  "content": "o-Shot Reasoners_ by Takeshi Kojima et al. (2022).](https://arxiv.org/abs/2205.11916)\n\n#### Implications\n\nAlthough the `Let's think step by step` trick works well on math problems, it's not effective on all tasks. The authors found that it was most helpful for multi-step arithmetic problems, symbolic reasoning problems, strategy problems, and other reasoning problems. It didn't help with simple math problems or common sense questions, and presumably wouldn't help with many other non-reasoning tasks either.\n\n[![zero-shot reasoning example](/images/zero-shot_reasoners_tab1.png)\n<br>Source: _Large Language Models are Zero-Shot Reasoners_ by Takeshi Kojima et al. (2022).](https://arxiv.org/abs/2205.11916)\n\nTo learn more, read the [full paper](https://arxiv.org/abs/2205.11916).\n\nIf you apply this technique to your own tasks, don't be afraid to experiment with customizing the instruction. `Let's think step by step` is rather generic, so you may find better performance with instructions that hew to a stricter format customized to your use case. For example, you can try more structured variants like `First, think step by step about why X might be true. Second, think step by step about why ",
+  "content_hash": "de373e8edf24ebb2313583a985e0a6ac9179b0349d1c5052ed4312594b68fde2",
+  "created_at": "2026-06-04T15:16:39Z",
+  "id": "src_c2ec99724afea9fb",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/d728485f7eb3ada0.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/techniques_to_improve_reliability.md"
+}

@@ -1,0 +1,14 @@
+{
+  "content": " learns from a few examples provided in the prompt.\n\nExample demonstration prompt:\n\n```text\nQuote:\n\u201cWhen the reasoning mind is forced to confront the impossible again and again, it has no choice but to adapt.\u201d\n\u2015 N.K. Jemisin, The Fifth Season\nAuthor: N.K. Jemisin\n\nQuote:\n\u201cSome humans theorize that intelligent species go extinct before they can expand into outer space. If they're correct, then the hush of the night sky is the silence of the graveyard.\u201d\n\u2015 Ted Chiang, Exhalation\nAuthor:\n```\n\nOutput:\n\n```text\n Ted Chiang\n```\n\n### Fine-tuned prompt example\n\nWith enough training examples, you can [fine-tune][Fine Tuning Docs] a custom model. In this case, instructions become unnecessary, as the model can learn the task from the training data provided. However, it can be helpful to include separator sequences (e.g., `->` or `###` or any string that doesn't commonly appear in your inputs) to tell the model when the prompt has ended and the output should begin. Without separator sequences, there is a risk that the model continues elaborating on the input text rather than starting on the answer you want to see.\n\nExample fine-tuned prompt (for a model that has been custom trained on similar p",
+  "content_hash": "268812025409a2bcadbdb81c13fb50152381db9c29e439803211743b05f45ac7",
+  "created_at": "2026-06-04T14:10:21Z",
+  "id": "src_11e2573a52dbfe16",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/325268e432f22d30.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/how_to_work_with_large_language_models.md"
+}

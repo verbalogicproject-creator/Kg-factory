@@ -1,0 +1,14 @@
+{
+  "content": "//huggingface.co/openai/gpt-oss-20b) models using Transformers, either with a high-level pipeline or via low-level generate calls with raw token IDs. The simplest way to interact with the server is through the transformers chat CLI\n\n```bash\ntransformers chat localhost:8000 --model-name-or-path openai/gpt-oss-safeguard-20b\n```\n\nor by sending an HTTP request with cURL, e.g.\n\n```bash\ncurl http://localhost:8000/v1/chat/completions \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\n    \"model\": \"openai/gpt-oss-safeguard-20b\",\n    \"stream\": true,\n    \"messages\": [\n      { \"role\": \"system\", \"content\": \"<your policy>\" },\n      { \"role\": \"user\", \"content\": \"<user content to verify>\" }\n    ]\n  }'\n\n\n```\n\nAdditional use cases, like integrating transformers serve with Cursor and other tools, are detailed in [the documentation](https://huggingface.co/docs/transformers/main/serving).\n\n### Running gpt-oss-safeguard with Ollama\n\n[Ollama](https://ollama.com/download) supports gpt-oss-safeguard 20B and 120B models directly. The following commands will automatically download the model and run it on your device.\n\n#### gpt-oss-safeguard:20b\n\n```bash\nollama run gpt-oss-safeguard:20b\n```\n\n#### gpt-oss-safe",
+  "content_hash": "801bd3d9a2c270b93bdb79ddef775e277e5ffb89e36eae3a9a4be0e1e79d191c",
+  "created_at": "2026-06-04T15:16:37Z",
+  "id": "src_350d3cb4eb6c6012",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/809c07571c20e16f.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/gpt-oss-safeguard-guide.md"
+}

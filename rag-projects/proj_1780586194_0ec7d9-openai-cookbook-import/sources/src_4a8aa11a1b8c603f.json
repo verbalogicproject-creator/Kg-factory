@@ -1,0 +1,14 @@
+{
+  "content": "# ExecPlans\n\nWhen writing complex features or significant refactors, use an ExecPlan (as described in .agent/PLANS.md) from design to implementation.\n```\n\n",
+  "content_hash": "3f5462b18fabbeee087ea18baa117df6b4e0ab0e6289c1ecb2093ec666386ac9",
+  "created_at": "2026-06-04T15:16:39Z",
+  "id": "src_4a8aa11a1b8c603f",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/c98a639f11f63826.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/codex_exec_plans.md"
+}

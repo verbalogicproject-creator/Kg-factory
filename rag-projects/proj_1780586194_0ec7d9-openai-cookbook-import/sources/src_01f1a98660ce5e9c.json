@@ -1,0 +1,14 @@
+{
+  "content": "## How to control a large language model\n\nOf all the inputs to a large language model, by far the most influential is the text prompt.\n\nLarge language models can be prompted to produce output in a few ways:\n\n- **Instruction**: Tell the model what you want\n- **Completion**: Induce the model to complete the beginning of what you want\n- **Scenario**: Give the model a situation to play out\n- **Demonstration**: Show the model what you want, with either:\n  - A few examples in the prompt\n  - Many hundreds or thousands of examples in a fine-tuning training dataset\n\nAn example of each is shown below.\n\n### Instruction prompts\n\nWrite your instruction at the top of the prompt (or at the bottom, or both), and the model will do its best to follow the instruction and then stop. Instructions can be detailed, so don't be afraid to write a paragraph explicitly detailing the output you want, just stay aware of how many [tokens](https://help.openai.com/en/articles/4936856-what-are-tokens-and-how-to-count-them) the model can process.\n\nExample instruction prompt:\n\n```text\nExtract the name of the author from the quotation below.\n\n\u201cSome humans theorize that intelligent species go extinct before they can e",
+  "content_hash": "24ae31fa32af575f66b069aa35453822c42f2aec8ff0db287a3ca5dee33e00c7",
+  "created_at": "2026-06-04T15:16:40Z",
+  "id": "src_01f1a98660ce5e9c",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/f97a27f7e4aa7315.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/how_to_work_with_large_language_models.md"
+}

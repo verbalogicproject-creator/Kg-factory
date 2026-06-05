@@ -1,0 +1,14 @@
+{
+  "content": "## Metadata & Publication Workflow\n\nNew or relocated content must have an entry in `registry.yaml` with an accurate path, date, and tag set so the static site generator includes it. When collaborating, coordinate author slugs in `authors.yaml` to avoid duplicates, and run `python -m yaml lint registry.yaml` (or your preferred YAML linter) to catch syntax errors before submitting.\n\n",
+  "content_hash": "c4445fed906183236980cdf9ac6bae3cda11345d4abc1881c7b796b132321b47",
+  "created_at": "2026-06-04T14:10:22Z",
+  "id": "src_493d32b1d1664dee",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/7d74cd015d4831f2.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "AGENTS.md"
+}

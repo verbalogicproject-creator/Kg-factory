@@ -1,0 +1,14 @@
+{
+  "content": "## Commit & Pull Request Guidelines\n\nUse concise, imperative commit messages that describe the change scope (e.g., \"Add agent portfolio collaboration demo\"). Every PR should provide a summary, motivation, and self-review, and must tick the registry and authors checklist from `.github/pull_request_template.md`. Link issues when applicable and attach screenshots or output snippets for UI-heavy content. Confirm CI notebook validation passes locally before requesting review.\n\n",
+  "content_hash": "b7899550234af1c62365aafa7e1ddea70761a2f8dfb11600adf996415ffadf1f",
+  "created_at": "2026-06-04T14:10:24Z",
+  "id": "src_92510ccbf793dd83",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/f3b68964f99ad4b3.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "AGENTS.md"
+}

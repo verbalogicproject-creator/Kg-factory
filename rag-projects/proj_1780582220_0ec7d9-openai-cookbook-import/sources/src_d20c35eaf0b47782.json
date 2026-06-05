@@ -1,0 +1,14 @@
+{
+  "content": "## Concepts\n\n### Roles\n\nEvery message that the model processes has a role associated with it. The model knows about five types of roles:\n\n| Role        | Purpose                                                                                                                                                                                 |\n| :---------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |\n| `system`    | A system message is used to specify reasoning effort, meta information like knowledge cutoff and built-in tools                                                                         |\n| `developer` | The developer message is used to provide information about the instructions for the model (what is normally considered the \u201csystem prompt\u201d) and available function tools                |\n| `user`      | Typically representing the input to the model                                                                                                                                           |\n| `assistant` | Output by the model which can either",
+  "content_hash": "840a4d16ba2b6c34729ec9337802888c8447c6a84fb2aed7b6e13018e8d819ef",
+  "created_at": "2026-06-04T14:10:21Z",
+  "id": "src_d20c35eaf0b47782",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/47d9ff65a77b9db9.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/openai-harmony.md"
+}

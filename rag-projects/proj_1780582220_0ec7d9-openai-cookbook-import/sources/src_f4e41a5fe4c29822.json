@@ -1,0 +1,14 @@
+{
+  "content": "                                         | `200007` |\n| <&#124;message&#124;>   | Indicates the transition from the message \u201cheader\u201d to the actual content                                                                    | `200008` |\n| <&#124;channel&#124;>   | Indicates the transition to the [channel](#channels) information of the header                                                              | `200005` |\n| <&#124;constrain&#124;> | Indicates the transition to the data type definition in a [tool call](#receiving-tool-calls)                                                | `200003` |\n| <&#124;return&#124;>    | Indicates the model is done with sampling the response message. A valid \u201cstop token\u201d indicating that you should stop inference.             | `200002` |\n| <&#124;call&#124;>      | Indicates the model wants to call a tool. A valid \u201cstop token\u201d indicating that you should stop inference.                                   | `200012` |\n\n### Message format\n\nThe harmony response format consists of \u201cmessages\u201d with the model potentially generating multiple messages in one go. The general structure of a message is as follows:\n\n```\n<|start|>{header}<|message|>{content}<|end|>\n``",
+  "content_hash": "f583254559b726048c95b3546fb0ad190ca19059b77afad96c36c41ae09b7006",
+  "created_at": "2026-06-04T14:10:22Z",
+  "id": "src_f4e41a5fe4c29822",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/8e055a7db2179e50.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/openai-harmony.md"
+}

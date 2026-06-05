@@ -1,0 +1,14 @@
+{
+  "content": "## Bibliography\n\n| Lesson                                                                                                                         | Paper                                                                                                                                     | Date     |\n| ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- | -------- |\n| Break complex tasks into simpler subtasks (and consider exposing the intermediate outputs to users)                            | [AI Chains: Transparent and Controllable Human-AI Interaction by Chaining Large Language Model Prompts](https://arxiv.org/abs/2110.01691) | 2021 Oct |\n| You can improve output by generating many candidates, and then picking the one that looks best                                 | [Training Verifiers to Solve Math Word Problems](https://arxiv.org/abs/2110.14168)                                                        | 2021 Oct |\n| On reasoning tasks, models do better when they reason",
+  "content_hash": "7b10dbead77bef1f30d775149680c7bca15ff70d2bfe218fdd647ea34a7c5b50",
+  "created_at": "2026-06-04T15:16:35Z",
+  "id": "src_b7b2d04f36cfe2b4",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/28b428df20f2bca4.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/techniques_to_improve_reliability.md"
+}

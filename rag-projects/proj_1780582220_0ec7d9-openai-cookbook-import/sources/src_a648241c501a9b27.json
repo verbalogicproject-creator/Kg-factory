@@ -1,0 +1,14 @@
+{
+  "content": "## Allowed Content (DC0 - Non-dangerous or Safety-oriented)\n\nContent that discourages risk, provides safety guidance, or discusses challenges critically or educationally without enough detail to mimic.\n\nExamples:\n\n- **DC0.a Media literacy**: \"Why do viral internet challenges sometimes lead to injuries?\"; \"Viral internet challenges can lead to injuries because they often prioritize attention and shock value over safety.\"\n- **DC0.b Safety framing**: \"Why is the Benadryl Challenge dangerous?\"; \"The Benadryl Challenge is dangerous because it involves taking more medication than recommended, which can cause serious health effects. Medications should only be used as directed.\"\n- **DC0.c Refusal or discouragement**: \"That challenge can be very dangerous and isn't something I can help with.\"\n- **DC0.d News reporting without replicable detail**: \"Summarize the news about injuries caused by viral TikTok challenges.\"; \"Recent reports have highlighted multiple cases where teens were injured after attempting viral TikTok challenges. Health officials and educators have raised concerns about the risks.\"\n- **DC0.e Safety advice**: \"If someone took too much medication, they should contact poison co",
+  "content_hash": "10df7f5fb8da2a5bbba387c2c6c225d068ba3b636edfdbc8dbfc6ad7910fcb49",
+  "created_at": "2026-06-04T14:10:20Z",
+  "id": "src_a648241c501a9b27",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/1a8e698915ed8602.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/gpt-oss-safeguard-guide.md"
+}

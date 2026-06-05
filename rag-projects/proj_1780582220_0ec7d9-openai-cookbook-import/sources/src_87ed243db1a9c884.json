@@ -1,0 +1,14 @@
+{
+  "content": "# Building workspace agents in ChatGPT to complete repeatable, end-to-end work\n\nThis cookbook shows how to build a ChatGPT workspace agent. Currently available in research preview for ChatGPT Business, Enterprise, and Edu customers, workspace agents are evolutions of GPTs that can work across tools to complete high-value tasks, helping your team move faster.\n\nIn this cookbook, we'll create a workspace agent through the conversational builder, give it access to our team's calendars and knowledge bases, and add a brief-writing skill to help craft the agent's output. Then we'll test our team agent, schedule it to run on a recurring schedule, and share it with teammates.\n\n",
+  "content_hash": "dcfb8023f3a8258b0f770ac051420b6ac2ee87c47d279507e1abea422e706686",
+  "created_at": "2026-06-04T14:10:22Z",
+  "id": "src_87ed243db1a9c884",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/96aaf27be9511fa2.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/chatgpt-agents-sales-meeting-prep.md"
+}

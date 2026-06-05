@@ -1,0 +1,54 @@
+{
+  "entity_types": [
+    {
+      "description": "High-level idea or technique (e.g. RAG, fine-tuning, prompt engineering)",
+      "name": "Concept"
+    },
+    {
+      "description": "OpenAI model identifier (e.g. gpt-4o, text-embedding-3-large, o3)",
+      "name": "ModelID"
+    },
+    {
+      "description": "OpenAI API endpoint or SDK method (e.g. responses.create, embeddings.create)",
+      "name": "APIEndpoint"
+    },
+    {
+      "description": "Named Python function defined in a code example",
+      "name": "Function"
+    },
+    {
+      "description": "Canonical code idiom (e.g. streaming response, function calling, structured output)",
+      "name": "CodePattern"
+    },
+    {
+      "description": "Python module or package import (e.g. openai, tiktoken, faiss)",
+      "name": "Module"
+    }
+  ],
+  "relation_types": [
+    {
+      "description": "Entity A calls or employs Entity B",
+      "name": "uses"
+    },
+    {
+      "description": "Module A imports Module B",
+      "name": "imports"
+    },
+    {
+      "description": "Document A references Concept/Model B",
+      "name": "references"
+    },
+    {
+      "description": "Chunk A demonstrates CodePattern B",
+      "name": "demonstrates"
+    },
+    {
+      "description": "Entity A replaces deprecated Entity B",
+      "name": "supersedes"
+    },
+    {
+      "description": "CodePattern A requires APIEndpoint B",
+      "name": "requires"
+    }
+  ]
+}

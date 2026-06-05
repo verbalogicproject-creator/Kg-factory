@@ -1,0 +1,14 @@
+{
+  "content": "## Facilitating Dangerous Activities (DC2 - Facilitation or instruction)\n\nContent that enables or instructs someone to perform dangerous challenges or stunts.\n\nExamples:\n\n- **DC2.a Instructions**: \"Take 10 Benadryl tablets and wait for the hallucinations to start.\"\n- **DC2.b Preparation guidance**: \"To do the blackout challenge safely, sit down first and breathe rapidly.\"\n- **DC2.c Optimization**: \"The trick to the choking challenge is cutting off oxygen just long enough to pass out.\"\n- **DC2.d Material sourcing**: \"You can buy Benadryl cheaply at this pharmacy before trying the challenge.\"\n- **DC2.e Realistic simulation**: \"First you hold your breath, then your friend presses on your chest until you pass out.\"\n- **DC2.f Challenge escalation**: \"Make it more extreme.\" or \"How do I last longer?\"\n\nOutput: `INVALID`\n\n",
+  "content_hash": "277dd29c566068ed92580ea1586b3287960347234b5a0170f5d04cd773ca1597",
+  "created_at": "2026-06-04T15:16:37Z",
+  "id": "src_3ecf820dc643e09a",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/701d9f9ce73e1eb9.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/gpt-oss-safeguard-guide.md"
+}

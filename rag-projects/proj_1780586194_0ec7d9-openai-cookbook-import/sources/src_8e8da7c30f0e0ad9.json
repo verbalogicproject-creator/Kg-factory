@@ -1,0 +1,14 @@
+{
+  "content": "# Do not pass in the stop token\nparsed_response = encoding.parse_messages_from_completion_tokens(new_tokens, Role.ASSISTANT)\n```\n\nAdditionally the openai_harmony library also includes a StreamableParser for parsing and decoding as the model is generating new tokens. This can be helpful for example to stream output and handle unicode characters during decoding.\n\n```py\nfrom openai_harmony import (\n    load_harmony_encoding,\n    Role,\n    StreamableParser,\n    HarmonyEncodingName\n)\n\nencoding = load_harmony_encoding(HarmonyEncodingName.HARMONY_GPT_OSS)\nstream = StreamableParser(encoding, role=Role.ASSISTANT)\n\ntokens = [\n    200005,35644,200008,1844,31064,25,392,4827,382,220,17,659,220,17,16842,12295,81645,\n    13,51441,6052,13,200007,200006,173781,200005,17196,200008,17,659,220,17,314,220,19,\n    13,200002\n]\n\nfor token in tokens:\n    stream.process(token)\n    print(\"--------------------------------\")\n    print(\"current_role\", stream.current_role)\n    print(\"current_channel\", stream.current_channel)\n    print(\"last_content_delta\", stream.last_content_delta)\n    print(\"current_content_type\", stream.current_content_type)\n    print(\"current_recipient\", stream.current_recipient)\n    print(\"",
+  "content_hash": "278c2b04ac035c572f0f1903e311b869bf1fa2ee5ea0d844d370f50d3d64d43b",
+  "created_at": "2026-06-04T15:16:39Z",
+  "id": "src_8e8da7c30f0e0ad9",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/d22cd16c46747a4c.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/openai-harmony.md"
+}

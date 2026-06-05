@@ -1,0 +1,14 @@
+{
+  "content": "esearching a design with challenging requirements or significant unknowns, use milestones to implement proof of concepts, \"toy implementations\", etc., that allow validating whether the user's proposal is feasible. Read the source code of libraries by finding or acquiring them, research deeply, and include prototypes to guide a fuller implementation.\n\n",
+  "content_hash": "060ac766145a6218917243bf40deff8563b7c44eb233895857d447576b360d75",
+  "created_at": "2026-06-04T15:16:39Z",
+  "id": "src_3037331361221d57",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/c2c3a47c79427dad.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/codex_exec_plans.md"
+}

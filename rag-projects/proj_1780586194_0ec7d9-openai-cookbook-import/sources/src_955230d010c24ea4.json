@@ -1,0 +1,14 @@
+{
+  "content": "## Writing Effective Policy Prompts for gpt-oss-safeguard\n\noss-safeguard performs best when policies are organized like a Trust & Safety policy guide rather than an essay. If you already have a set of policies, you\u2019ll be in great shape. Use headers and clear categories so the model can navigate definitions efficiently. If you\u2019ve written policy for teams before, this should feel familiar.\n\n### Understanding Policy Prompting\n\nA policy prompt defines the operational boundaries of a model\u2019s behavior. Similar to content or platform policies written for human reviewers, policies for oss-safeguard should clearly specify what constitutes a violation, what is allowed, and how to communicate that difference into a decision that flows into the rest of the Trust & Safety system.\n\nEffective policy prompts are structured in order to distinguish between similar content types, catch subtle, coded or indirect violations, and prevent false positives on edge cases. Think of it as combining a policy document with training examples.\n\n### Structuring Policy Prompts\n\nPolicy prompts should have four separate sections.\n\n1. **Instruction:** what the model MUST do and how the model should answer.\n2. **Defini",
+  "content_hash": "e98c4ac367fa28d19727a2438dad9f3f64cb394709d3398d9e669b72f404c349",
+  "created_at": "2026-06-04T15:16:39Z",
+  "id": "src_955230d010c24ea4",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/d266bc171f607a20.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/gpt-oss-safeguard-guide.md"
+}

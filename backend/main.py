@@ -1,0 +1,1809 @@
+"""
+Knowledge Graph Factory - Backend API
+
+FastAPI application providing:
+- REST API for graph data
+- WebSocket for real-time collaboration
+- Context tracking for Claude integration
+- Command execution interface
+"""
+
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+from typing import Optional, List, Dict, Any
+import os
+import json as json_lib
+from pathlib import Path
+from dotenv import load_dotenv
+
+try:
+    import google.generativeai as genai
+except ImportError:
+    genai = None
+
+import database as db
+from collaboration import CollaborationManager
+import kg_intelligence as intelligence
+import provider_router
+import rag_studio
+
+# Load environment variables
+load_dotenv()
+BACKEND_DIR = Path(__file__).resolve().parent
+load_dotenv(BACKEND_DIR.parent / "frontend" / "knowledge-graph-factory" / ".env.local", override=True)
+load_dotenv(BACKEND_DIR.parent / ".env.local", override=True)
+load_dotenv(BACKEND_DIR / ".env.local", override=True)
+
+# Configuration
+DATABASE_PATH = os.getenv("DATABASE_PATH", "../gemini-cli-knowledge-graph.db")
+CORS_ORIGINS = os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")
+
+# AI Configuration
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+if genai and GEMINI_API_KEY and GEMINI_API_KEY != "your_gemini_api_key_here":
+    genai.configure(api_key=GEMINI_API_KEY)
+
+# Initialize FastAPI app
+app = FastAPI(
+    title="Knowledge Graph Factory API",
+    description="Collaborative knowledge graph visualization and query interface",
+    version="1.0.0"
+)
+
+# CORS middleware
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=CORS_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Initialize collaboration manager
+collab = CollaborationManager(DATABASE_PATH)
+
+
+# ==================== PYDANTIC MODELS ====================
+
+class SearchRequest(BaseModel):
+    query: str
+    search_in: List[str] = ["name", "description"]
+    node_types: Optional[List[str]] = None
+    limit: int = 20
+
+
+class QueryRequest(BaseModel):
+    sql: str
+    params: List[Any] = []
+
+
+class ContextUpdate(BaseModel):
+    active_node: Optional[str] = None
+    selected_nodes: Optional[List[str]] = None
+    view_mode: Optional[str] = None
+    filters: Optional[Dict[str, Any]] = None
+    user_message: Optional[str] = None
+
+
+class ChatMessage(BaseModel):
+    message: str
+    context: Optional[Dict[str, Any]] = None
+
+
+class CommandRequest(BaseModel):
+    command_type: str
+    node_id: Optional[str] = None
+    edge_id: Optional[str] = None
+    updates: Optional[Dict[str, Any]] = None
+    reason: Optional[str] = None
+
+
+class ClaudeMessage(BaseModel):
+    message: str
+    highlight_nodes: Optional[List[str]] = None
+    action_required: bool = False
+
+
+class NodePosition(BaseModel):
+    node_id: str
+    x: float
+    y: float
+
+
+class SelectionSet(BaseModel):
+    name: str
+    description: Optional[str] = None
+    node_ids: List[str]
+
+
+class WorkflowConnection(BaseModel):
+    name: str
+    node_ids: List[str]
+    connection_type: str = 'pipeline'  # pipeline, cluster, template
+    metadata: Optional[Dict[str, Any]] = None
+
+
+class RagQueryRequest(BaseModel):
+    query: str
+    limit: int = 8
+    embedding_provider: Optional[str] = None
+
+
+class CreateRagProjectRequest(BaseModel):
+    name: str
+    template: str = "generic"
+
+
+class ActivateDatabaseRequest(BaseModel):
+    database_id: str
+
+
+class RuntimeStartRequest(BaseModel):
+    profile_id: str
+    port: Optional[int] = None
+    threads: Optional[int] = None
+    ctx_size: Optional[int] = None
+    cache_ram_mib: Optional[int] = None
+    gpu_layers: Optional[str] = None
+
+
+class RuntimeStopRequest(BaseModel):
+    profile_id: str
+
+
+class RagSourceRequest(BaseModel):
+    title: str = "Imported source"
+    content: Optional[str] = None
+    source_type: str = "text"
+    path: Optional[str] = None
+    metadata: Optional[Dict[str, Any]] = None
+
+
+class PipelineRunRequest(BaseModel):
+    config: Optional[Dict[str, Any]] = None
+
+
+class NaturalLanguagePreviewRequest(BaseModel):
+    intent: str
+
+
+class ProposalPatch(BaseModel):
+    op: str
+    node_id: Optional[str] = None
+    edge_id: Optional[str] = None
+    node: Optional[Dict[str, Any]] = None
+    edge: Optional[Dict[str, Any]] = None
+    updates: Optional[Dict[str, Any]] = None
+
+
+class CreateProposalRequest(BaseModel):
+    title: str
+    intent: str
+    patches: List[ProposalPatch]
+    provider: str = "local"
+    confidence: float = 0.0
+    provenance: Optional[Dict[str, Any]] = None
+
+
+class ReviewProposalRequest(BaseModel):
+    reviewer: str = "user"
+
+
+# ==================== META-KILLER-FEATURE MODELS ====================
+
+class EdgeSuggestionRequest(BaseModel):
+    node_ids: List[str]  # 2+ selected nodes
+    user_question: Optional[str] = None  # Natural language context from user
+    ai_provider: str = "gemini"  # "gemini" or "claude"
+    max_suggestions: int = 5
+
+
+class EdgeSuggestion(BaseModel):
+    from_node: str
+    to_node: str
+    edge_type: str  # "requires", "enables", "implements", etc.
+    description: str
+    confidence: float  # 0.0 to 1.0
+    reasoning: str
+
+
+class EdgeAnalysisRequest(BaseModel):
+    node_ids: List[str]  # Nodes to analyze
+    analysis_type: str = "relationships"  # "relationships", "gaps", "patterns"
+    context: Optional[str] = None
+
+
+class EdgeAnalysisResponse(BaseModel):
+    analysis: str  # Natural language analysis
+    suggestions: List[EdgeSuggestion]
+    existing_connections: List[Dict[str, Any]]
+    insights: List[str]
+
+
+# ==================== HEALTH CHECK ====================
+
+@app.get("/api/health")
+async def health_check():
+    """Health check endpoint"""
+    try:
+        stats = db.get_stats()
+        return {
+            "status": "healthy",
+            "database": "connected",
+            "nodes": stats["nodes"]["total"],
+            "edges": stats["edges"]["total"]
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Health check failed: {str(e)}")
+
+
+# ==================== NODE ENDPOINTS ====================
+
+@app.get("/api/nodes")
+async def get_nodes(
+    type: Optional[str] = None,
+    complexity: Optional[str] = None,
+    limit: int = 100,
+    offset: int = 0
+):
+    """Get nodes with optional filtering"""
+    try:
+        # database.get_nodes returns (nodes, total)
+        nodes, total = db.get_nodes(node_type=type, limit=limit, offset=offset)
+
+        # Filter by complexity on client side if needed (not in db function)
+        if complexity:
+            nodes = [n for n in nodes if n.get('complexity') == complexity]
+
+        return {
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+            "nodes": nodes
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/nodes/{node_id}")
+async def get_node(node_id: str):
+    """Get a single node by ID"""
+    try:
+        node = db.get_node_by_id(node_id)
+        if not node:
+            raise HTTPException(status_code=404, detail=f"Node {node_id} not found")
+        return node
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/nodes/{node_id}/relationships")
+async def get_node_relationships(
+    node_id: str,
+    direction: Optional[str] = None,
+    type: Optional[str] = None
+):
+    """Get relationships for a specific node"""
+    try:
+        # Verify node exists
+        node = db.get_node_by_id(node_id)
+        if not node:
+            raise HTTPException(status_code=404, detail=f"Node {node_id} not found")
+
+        # Get relationships with optional direction and type filters
+        dir_param = direction if direction in ['outgoing', 'incoming'] else 'both'
+        relationships = db.get_node_relationships(node_id, direction=dir_param, edge_type=type)
+
+        return relationships
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ==================== EDGE ENDPOINTS ====================
+
+@app.get("/api/edges")
+async def get_edges(
+    type: Optional[str] = None,
+    limit: int = 200,
+    offset: int = 0
+):
+    """Get edges with optional filtering"""
+    try:
+        # database.get_edges returns (edges, total)
+        edges, total = db.get_edges(edge_type=type, limit=limit, offset=offset)
+
+        return {
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+            "edges": edges
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/edges/{edge_id}")
+async def get_edge(edge_id: str):
+    """Get a single edge by ID"""
+    try:
+        edge = db.get_edge_by_id(edge_id)
+        if not edge:
+            raise HTTPException(status_code=404, detail=f"Edge {edge_id} not found")
+        return edge
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ==================== SEARCH ENDPOINT ====================
+
+@app.post("/api/search")
+async def search_nodes(request: SearchRequest):
+    """Search nodes by name and description"""
+    try:
+        results = db.search_nodes(
+            query=request.query,
+            search_in=request.search_in,
+            node_types=request.node_types,
+            limit=request.limit
+        )
+
+        return {
+            "query": request.query,
+            "total": len(results),
+            "results": results
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ==================== QUERY ENDPOINT ====================
+
+@app.post("/api/query")
+async def run_query(request: QueryRequest):
+    """Execute custom SQL query (read-only)"""
+    try:
+        # Security: Only allow SELECT queries
+        sql_upper = request.sql.strip().upper()
+        if not sql_upper.startswith("SELECT"):
+            raise HTTPException(
+                status_code=400,
+                detail="Only SELECT queries are allowed"
+            )
+
+        # Execute query directly using database connection
+        import time
+        start = time.time()
+
+        conn = db.get_connection()
+        cursor = conn.cursor()
+        cursor.execute(request.sql, request.params)
+        rows = cursor.fetchall()
+
+        # Get column names
+        columns = [desc[0] for desc in cursor.description] if cursor.description else []
+
+        # Convert rows to list of lists
+        result_rows = [list(row) for row in rows]
+
+        conn.close()
+        execution_time = int((time.time() - start) * 1000)
+
+        return {
+            "columns": columns,
+            "rows": result_rows,
+            "row_count": len(result_rows),
+            "execution_time_ms": execution_time
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ==================== STATS ENDPOINT ====================
+
+@app.get("/api/stats")
+async def get_stats():
+    """Get graph statistics"""
+    try:
+        return db.get_stats()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ==================== V1 GRAPH INTELLIGENCE ENDPOINTS ====================
+
+@app.get("/api/v1/capabilities")
+async def get_v1_capabilities():
+    """Describe the modern KG Studio capabilities exposed by this backend."""
+    return {
+        "storage_target": "postgres_pgvector",
+        "current_compatibility": "sqlite_bridge",
+        "mutation_policy": "ai_suggests_user_approves",
+        "graph_modes": ["edit_2d", "explore_3d_readonly", "gaps", "rag", "workflow"],
+        "providers": ["openai", "claude", "gemini", "local"],
+        "embedding_router": provider_router.embedding_provider_status(),
+        "implemented_surfaces": [
+            "/api/gaps/analyze",
+            "/api/rag/query",
+            "/api/ai/proposals",
+            "/api/ai/proposals/{proposal_id}/approve",
+            "/api/ai/proposals/{proposal_id}/reject",
+        ],
+    }
+
+
+@app.get("/api/gaps/analyze")
+async def analyze_graph_gaps(limit: int = 20):
+    """Find graph quality gaps and relationship opportunities."""
+    try:
+        return intelligence.analyze_gaps(limit=limit)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Gap analysis failed: {str(e)}")
+
+
+@app.post("/api/rag/query")
+async def query_graph_rag(request: RagQueryRequest):
+    """Query graph context through the RAG response contract."""
+    try:
+        return intelligence.rag_query(
+            query=request.query,
+            limit=request.limit,
+            embedding_provider=request.embedding_provider,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"RAG query failed: {str(e)}")
+
+
+@app.get("/api/rag/providers")
+async def get_rag_providers():
+    """Get embedding provider availability and defaults."""
+    try:
+        return provider_router.embedding_provider_status()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Provider status failed: {str(e)}")
+
+
+@app.get("/api/rag/generation-providers")
+async def get_rag_generation_providers():
+    """Get structured extraction provider availability and defaults."""
+    try:
+        return rag_studio.generation_provider_status()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Generation provider status failed: {str(e)}")
+
+
+@app.get("/api/kg/databases")
+async def get_kg_databases():
+    """List allowlisted KG databases from the local registry."""
+    try:
+        return rag_studio.kg_databases()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"KG database list failed: {str(e)}")
+
+
+@app.post("/api/kg/databases/activate")
+async def activate_kg_database(request: ActivateDatabaseRequest):
+    """Activate an allowlisted KG database for the current backend process."""
+    try:
+        return rag_studio.activate_database(request.database_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"KG database activation failed: {str(e)}")
+
+
+@app.get("/api/rag/projects")
+async def list_rag_projects():
+    """List scratch projects, KG registry entries, and discovered RAG bundles."""
+    try:
+        return rag_studio.list_projects()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"RAG project list failed: {str(e)}")
+
+
+@app.post("/api/rag/projects")
+async def create_rag_project(request: CreateRagProjectRequest):
+    """Create an inspectable RAG project shell from a template."""
+    try:
+        return rag_studio.create_project(name=request.name, template=request.template)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"RAG project create failed: {str(e)}")
+
+
+@app.get("/api/rag/projects/{project_id}")
+async def get_rag_project(project_id: str):
+    """Get one RAG project or bundle summary."""
+    try:
+        project = rag_studio.get_project(project_id)
+        if not project:
+            raise HTTPException(status_code=404, detail="Project not found")
+        return project
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"RAG project get failed: {str(e)}")
+
+
+@app.post("/api/rag/projects/{project_id}/activate")
+async def activate_rag_project(project_id: str):
+    """Activate a project for the RAG Studio UI state."""
+    try:
+        return rag_studio.activate_project(project_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"RAG project activation failed: {str(e)}")
+
+
+@app.post("/api/rag/projects/import/cookbook")
+async def import_cookbook_rag_project():
+    """Import OpenAI Cookbook bundle sources/config into a KG Factory project."""
+    try:
+        return rag_studio.import_cookbook_bundle()
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Cookbook import failed: {str(e)}")
+
+
+@app.get("/api/rag/projects/{project_id}/sources")
+async def list_rag_project_sources(project_id: str):
+    """List sources imported into a bundle-backed RAG project."""
+    try:
+        return rag_studio.list_project_sources(project_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Source list failed: {str(e)}")
+
+
+@app.post("/api/rag/projects/{project_id}/sources")
+async def add_rag_project_source(project_id: str, request: RagSourceRequest):
+    """Add pasted text or allowlisted local path sources to a RAG project bundle."""
+    try:
+        return rag_studio.add_project_source(
+            project_id=project_id,
+            title=request.title,
+            content=request.content,
+            source_type=request.source_type,
+            path=request.path,
+            metadata=request.metadata,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Source import failed: {str(e)}")
+
+
+@app.post("/api/rag/projects/{project_id}/pipeline-runs")
+async def create_rag_pipeline_run(project_id: str, request: PipelineRunRequest):
+    """Start a background NLKE pipeline run for a bundle-backed RAG project."""
+    try:
+        return rag_studio.create_pipeline_run(project_id, config=request.config)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Pipeline start failed: {str(e)}")
+
+
+@app.get("/api/rag/projects/{project_id}/pipeline-runs")
+async def list_rag_pipeline_runs(project_id: str):
+    """List recent NLKE pipeline runs for a project."""
+    try:
+        return rag_studio.list_pipeline_runs(project_id)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Pipeline run list failed: {str(e)}")
+
+
+@app.get("/api/rag/pipeline-runs/{run_id}")
+async def get_rag_pipeline_run(run_id: str):
+    """Get one NLKE pipeline run."""
+    try:
+        run = rag_studio.get_pipeline_run(run_id)
+        if not run:
+            raise HTTPException(status_code=404, detail="Run not found")
+        return run
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Pipeline run get failed: {str(e)}")
+
+
+@app.post("/api/rag/pipeline-runs/{run_id}/cancel")
+async def cancel_rag_pipeline_run(run_id: str):
+    """Request cancellation for an NLKE pipeline run."""
+    try:
+        return rag_studio.cancel_pipeline_run(run_id)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Pipeline cancel failed: {str(e)}")
+
+
+@app.get("/api/rag/pipeline-runs/{run_id}/logs")
+async def get_rag_pipeline_run_logs(run_id: str, lines: int = 160):
+    """Get bounded logs for an NLKE pipeline run."""
+    try:
+        return rag_studio.pipeline_run_logs(run_id, lines=lines)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Pipeline logs failed: {str(e)}")
+
+
+@app.post("/api/rag/projects/{project_id}/nl-command-preview")
+async def preview_rag_nl_command(project_id: str, request: NaturalLanguagePreviewRequest):
+    """Translate natural-language project intent into a confirmable pipeline action preview."""
+    try:
+        return rag_studio.nl_command_preview(project_id, request.intent)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"NL command preview failed: {str(e)}")
+
+
+@app.get("/api/rag/runtime")
+async def get_rag_runtime():
+    """List allowlisted local runtime profiles and managed process status."""
+    try:
+        return rag_studio.runtime_status()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Runtime status failed: {str(e)}")
+
+
+@app.post("/api/rag/runtime/start")
+async def start_rag_runtime(request: RuntimeStartRequest):
+    """Start an allowlisted GGUF embedding runtime profile."""
+    try:
+        return rag_studio.start_runtime(
+            request.profile_id,
+            {
+                "port": request.port,
+                "threads": request.threads,
+                "ctx_size": request.ctx_size,
+                "cache_ram_mib": request.cache_ram_mib,
+                "gpu_layers": request.gpu_layers,
+            },
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Runtime start failed: {str(e)}")
+
+
+@app.post("/api/rag/runtime/stop")
+async def stop_rag_runtime(request: RuntimeStopRequest):
+    """Stop a KG Factory-managed GGUF embedding runtime profile."""
+    try:
+        return rag_studio.stop_runtime(request.profile_id)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Runtime stop failed: {str(e)}")
+
+
+@app.get("/api/rag/runtime/{profile_id}/logs")
+async def get_rag_runtime_logs(profile_id: str, lines: int = 120):
+    """Get bounded logs for an allowlisted runtime profile."""
+    try:
+        return rag_studio.runtime_logs(profile_id, lines=lines)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Runtime logs failed: {str(e)}")
+
+
+@app.get("/api/ai/proposals")
+async def list_ai_proposals(status: Optional[str] = None, limit: int = 50):
+    """List AI graph mutation proposals."""
+    try:
+        return {"proposals": intelligence.list_proposals(status=status, limit=limit)}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Proposal list failed: {str(e)}")
+
+
+@app.post("/api/ai/proposals")
+async def create_ai_proposal(request: CreateProposalRequest):
+    """Create a reviewed graph mutation proposal without applying it."""
+    try:
+        patches = [patch.dict(exclude_none=True) for patch in request.patches]
+        return intelligence.create_proposal(
+            title=request.title,
+            intent=request.intent,
+            patches=patches,
+            provider=request.provider,
+            confidence=request.confidence,
+            provenance=request.provenance,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Proposal creation failed: {str(e)}")
+
+
+@app.post("/api/ai/proposals/{proposal_id}/approve")
+async def approve_ai_proposal(proposal_id: str, request: ReviewProposalRequest):
+    """Approve and apply a pending AI proposal."""
+    try:
+        proposal = intelligence.approve_proposal(proposal_id, reviewer=request.reviewer)
+        await collab.broadcast_message({
+            "type": "database_updated",
+            "changes": proposal.get("result", {}).get("applied", []),
+            "reload_required": True,
+        })
+        return proposal
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Proposal approval failed: {str(e)}")
+
+
+@app.post("/api/ai/proposals/{proposal_id}/reject")
+async def reject_ai_proposal(proposal_id: str, request: ReviewProposalRequest):
+    """Reject a pending AI proposal."""
+    try:
+        return intelligence.reject_proposal(proposal_id, reviewer=request.reviewer)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Proposal rejection failed: {str(e)}")
+
+
+# ==================== COLLABORATION ENDPOINTS ====================
+
+@app.get("/api/context")
+async def get_context():
+    """Get current collaboration context (for Claude)"""
+    try:
+        return collab.get_current_context()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/context")
+async def update_context(context: ContextUpdate):
+    """Update collaboration context (from user interactions)"""
+    try:
+        updated = collab.update_context(
+            active_node=context.active_node,
+            selected_nodes=context.selected_nodes,
+            view_mode=context.view_mode,
+            filters=context.filters,
+            user_message=context.user_message
+        )
+
+        # Broadcast context update to WebSocket clients
+        await collab.broadcast_message({
+            "type": "context_updated",
+            "context": updated
+        })
+
+        return updated
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/chat")
+async def send_chat_message(message: ChatMessage):
+    """Send chat message from user to Claude"""
+    try:
+        # Update context with user message if provided
+        if message.context:
+            collab.update_context(
+                active_node=message.context.get("active_node"),
+                selected_nodes=message.context.get("selected_nodes"),
+                view_mode=message.context.get("view_mode"),
+                filters=message.context.get("filters"),
+                user_message=message.message
+            )
+
+        # Add message to collaboration messages
+        msg = collab.add_message(
+            sender="user",
+            message=message.message,
+            highlight_nodes=[]
+        )
+
+        # Broadcast to WebSocket clients
+        await collab.broadcast_message({
+            "type": "user_message",
+            "message": msg
+        })
+
+        return {
+            "message_id": msg["message_id"],
+            "status": "delivered",
+            "timestamp": msg["timestamp"]
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/chat/claude")
+async def send_claude_message(message: ClaudeMessage):
+    """Send message from Claude to user"""
+    try:
+        msg = collab.add_message(
+            sender="claude",
+            message=message.message,
+            highlight_nodes=message.highlight_nodes,
+            action_required=message.action_required
+        )
+
+        # Broadcast to WebSocket clients
+        await collab.broadcast_message({
+            "type": "claude_response",
+            "message": msg["message"],
+            "highlight_nodes": msg["highlight_nodes"],
+            "action_required": msg["action_required"],
+            "timestamp": msg["timestamp"]
+        })
+
+        return {
+            "message_id": msg["message_id"],
+            "status": "delivered",
+            "timestamp": msg["timestamp"]
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/messages")
+async def get_messages(limit: int = 50):
+    """Get recent chat messages"""
+    try:
+        return {
+            "messages": collab.get_recent_messages(limit=limit)
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/command")
+async def execute_command(command: CommandRequest):
+    """Execute command from Claude"""
+    try:
+        # Add command to queue
+        cmd_record = collab.add_command(
+            command_type=command.command_type,
+            node_id=command.node_id,
+            edge_id=command.edge_id,
+            updates=command.updates,
+            reason=command.reason
+        )
+
+        # Build full command dict for execution
+        cmd = {
+            "command_id": cmd_record["command_id"],
+            "command_type": command.command_type,
+            "node_id": command.node_id,
+            "edge_id": command.edge_id,
+            "updates": command.updates,
+            "reason": command.reason
+        }
+
+        # Execute the command
+        result = await _execute_command(cmd)
+
+        # Update command status
+        collab.update_command_status(
+            cmd_record["command_id"],
+            "executed" if result["success"] else "failed",
+            str(result)
+        )
+
+        # Broadcast update to WebSocket clients
+        if result["success"]:
+            await collab.broadcast_message({
+                "type": "database_updated",
+                "changes": result.get("changes", []),
+                "reload_required": True
+            })
+
+        return result
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+async def _execute_command(command: Dict[str, Any]) -> Dict[str, Any]:
+    """Execute a single command"""
+    cmd_type = command["command_type"]
+
+    try:
+        if cmd_type == "update_node":
+            node_id = command["node_id"]
+            updates = command["updates"]
+            db.update_node(node_id, updates)
+            return {
+                "success": True,
+                "message": f"Updated node: {node_id}",
+                "changes": [f"node:{node_id}"]
+            }
+
+        elif cmd_type == "update_edge":
+            edge_id = command["edge_id"]
+            updates = command["updates"]
+            db.update_edge(edge_id, updates)
+            return {
+                "success": True,
+                "message": f"Updated edge: {edge_id}",
+                "changes": [f"edge:{edge_id}"]
+            }
+
+        elif cmd_type == "create_node":
+            updates = command["updates"]
+            node_id = db.create_node(updates)
+            return {
+                "success": True,
+                "message": f"Created node: {node_id}",
+                "changes": [f"node:{node_id}"]
+            }
+
+        elif cmd_type == "create_edge":
+            updates = command["updates"]
+            edge_id = db.create_edge(updates)
+            return {
+                "success": True,
+                "message": f"Created edge: {edge_id}",
+                "changes": [f"edge:{edge_id}"]
+            }
+
+        elif cmd_type == "delete_node":
+            node_id = command["node_id"]
+            db.delete_node(node_id)
+            return {
+                "success": True,
+                "message": f"Deleted node: {node_id}",
+                "changes": [f"node:{node_id}"]
+            }
+
+        elif cmd_type == "delete_edge":
+            edge_id = command["edge_id"]
+            db.delete_edge(edge_id)
+            return {
+                "success": True,
+                "message": f"Deleted edge: {edge_id}",
+                "changes": [f"edge:{edge_id}"]
+            }
+
+        else:
+            return {
+                "success": False,
+                "error": f"Unknown command type: {cmd_type}"
+            }
+
+    except Exception as e:
+        return {
+            "success": False,
+            "error": str(e)
+        }
+
+
+# ==================== META-KILLER-FEATURE: COLLABORATIVE EDGE CREATION ====================
+
+@app.post("/api/edges/suggest")
+async def suggest_edges(request: EdgeSuggestionRequest):
+    """
+    AI-powered edge suggestions for selected nodes.
+    The dual-core collaborative OS in action: Human selects nodes, AI suggests relationships.
+    """
+    try:
+        # Validate request
+        if len(request.node_ids) < 2:
+            raise HTTPException(
+                status_code=400,
+                detail="At least 2 nodes required for edge suggestions"
+            )
+
+        # Fetch node details
+        nodes = []
+        for node_id in request.node_ids:
+            node = db.get_node_by_id(node_id)
+            if not node:
+                raise HTTPException(
+                    status_code=404,
+                    detail=f"Node {node_id} not found"
+                )
+            nodes.append(node)
+
+        # Get existing relationships between these nodes
+        existing_edges = []
+        for node in nodes:
+            rels = db.get_node_relationships(node['id'])
+            # Filter to only relationships between selected nodes
+            for rel in rels.get('outgoing', []) + rels.get('incoming', []):
+                # Handle both 'from_node' and 'from' field names
+                from_id = rel.get('from_node') or rel.get('from') or rel.get('source')
+                to_id = rel.get('to_node') or rel.get('to') or rel.get('target')
+
+                if from_id in request.node_ids and to_id in request.node_ids:
+                    existing_edges.append(rel)
+
+        # Build context for AI
+        context = _build_edge_suggestion_context(
+            nodes=nodes,
+            existing_edges=existing_edges,
+            user_question=request.user_question
+        )
+
+        # Get AI suggestions
+        suggestions = await _get_ai_edge_suggestions(
+            nodes=nodes,
+            context=context,
+            provider=request.ai_provider,
+            max_suggestions=request.max_suggestions
+        )
+
+        return {
+            "success": True,
+            "node_count": len(nodes),
+            "existing_edges": len(existing_edges),
+            "suggestions": suggestions,
+            "context": {
+                "nodes": [{"id": n['id'], "name": n['name'], "type": n['type']} for n in nodes],
+                "user_question": request.user_question
+            }
+        }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Edge suggestion failed: {str(e)}")
+
+
+@app.post("/api/edges/analyze")
+async def analyze_relationships(request: EdgeAnalysisRequest):
+    """
+    Comprehensive AI analysis of relationships between selected nodes.
+    Returns natural language insights + structured suggestions.
+    """
+    try:
+        # Validate request
+        if len(request.node_ids) < 1:
+            raise HTTPException(
+                status_code=400,
+                detail="At least 1 node required for analysis"
+            )
+
+        # Fetch node details
+        nodes = []
+        for node_id in request.node_ids:
+            node = db.get_node_by_id(node_id)
+            if not node:
+                raise HTTPException(
+                    status_code=404,
+                    detail=f"Node {node_id} not found"
+                )
+            nodes.append(node)
+
+        # Get all relationships for these nodes
+        all_relationships = {}
+        for node in nodes:
+            rels = db.get_node_relationships(node['id'])
+            all_relationships[node['id']] = rels
+
+        # Build analysis context
+        context = _build_analysis_context(
+            nodes=nodes,
+            relationships=all_relationships,
+            analysis_type=request.analysis_type,
+            user_context=request.context
+        )
+
+        # Get AI analysis
+        analysis_result = await _get_ai_analysis(
+            context=context,
+            analysis_type=request.analysis_type,
+            provider="gemini"  # Default to Gemini for now
+        )
+
+        return {
+            "success": True,
+            "analysis": analysis_result["analysis"],
+            "conflicts": analysis_result.get("conflicts", []),
+            "synergies": analysis_result.get("synergies", []),
+            "workflow_suggestion": analysis_result.get("workflow_suggestion", ""),
+            "missing_links": analysis_result.get("missing_links", []),
+            "suggestions": analysis_result["suggestions"],
+            "existing_connections": analysis_result["existing_connections"],
+            "insights": analysis_result["insights"],
+            "metadata": {
+                "node_count": len(nodes),
+                "analysis_type": request.analysis_type
+            }
+        }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Analysis error: {traceback.format_exc()}")
+        raise HTTPException(status_code=500, detail=f"Analysis failed: {str(e)}")
+
+
+# ==================== AI INTEGRATION HELPERS ====================
+
+def _build_edge_suggestion_context(
+    nodes: List[Dict[str, Any]],
+    existing_edges: List[Dict[str, Any]],
+    user_question: Optional[str]
+) -> str:
+    """Build context string for AI edge suggestion"""
+    context_parts = [
+        "# Knowledge Graph Context\n",
+        "\n## Selected Nodes\n"
+    ]
+
+    for node in nodes:
+        context_parts.append(f"\n### {node['name']} ({node['type']})\n")
+        context_parts.append(f"ID: {node['id']}\n")
+        if node.get('description'):
+            context_parts.append(f"Description: {node['description']}\n")
+
+    if existing_edges:
+        context_parts.append("\n## Existing Relationships\n")
+        for edge in existing_edges:
+            context_parts.append(
+                f"- {edge['from_node']} --[{edge['type']}]--> {edge['to_node']}\n"
+            )
+
+    if user_question:
+        context_parts.append(f"\n## User Question\n{user_question}\n")
+
+    context_parts.append("\n## Task\n")
+    context_parts.append(
+        "Suggest meaningful relationships (edges) between these nodes. "
+        "Consider their types, descriptions, and existing relationships. "
+        "Provide edge_type, description, confidence (0.0-1.0), and reasoning for each suggestion."
+    )
+
+    return "".join(context_parts)
+
+
+def _build_analysis_context(
+    nodes: List[Dict[str, Any]],
+    relationships: Dict[str, Dict[str, Any]],
+    analysis_type: str,
+    user_context: Optional[str]
+) -> str:
+    """Build context string for AI relationship analysis"""
+    context_parts = [
+        "# Knowledge Graph Analysis Context\n",
+        f"\nAnalysis Type: {analysis_type}\n",
+        "\n## Nodes Being Analyzed\n"
+    ]
+
+    for node in nodes:
+        context_parts.append(f"\n### {node['name']} ({node['type']})\n")
+        context_parts.append(f"ID: {node['id']}\n")
+        if node.get('description'):
+            context_parts.append(f"Description: {node['description']}\n")
+
+        # Add relationship summary
+        rels = relationships.get(node['id'], {})
+        outgoing = rels.get('outgoing', [])
+        incoming = rels.get('incoming', [])
+
+        if outgoing or incoming:
+            context_parts.append(f"\nRelationships:\n")
+            if outgoing:
+                context_parts.append(f"  Outgoing: {len(outgoing)}\n")
+            if incoming:
+                context_parts.append(f"  Incoming: {len(incoming)}\n")
+
+    if user_context:
+        context_parts.append(f"\n## User Context\n{user_context}\n")
+
+    context_parts.append("\n## Task\n")
+    if analysis_type == "relationships":
+        context_parts.append(
+            "Analyze the relationships between these nodes. "
+            "Identify patterns, missing connections, and potential improvements."
+        )
+    elif analysis_type == "gaps":
+        context_parts.append(
+            "Identify missing relationships that should exist between these nodes. "
+            "Focus on logical connections that would enhance the knowledge graph."
+        )
+    elif analysis_type == "patterns":
+        context_parts.append(
+            "Identify patterns in how these nodes are connected. "
+            "Look for clusters, hierarchies, and common relationship types."
+        )
+
+    return "".join(context_parts)
+
+
+async def _get_ai_edge_suggestions(
+    nodes: List[Dict[str, Any]],
+    context: str,
+    provider: str,
+    max_suggestions: int
+) -> List[Dict[str, Any]]:
+    """
+    Get edge suggestions from AI provider.
+    This is where the dual-core OS magic happens: AI pattern recognition + human judgment.
+    """
+    # Check if AI is configured
+    if not genai or not GEMINI_API_KEY or GEMINI_API_KEY == "your_gemini_api_key_here":
+        # Fallback to mock suggestions if no API key
+        return _get_mock_edge_suggestions(nodes, max_suggestions)
+
+    try:
+        if provider == "gemini":
+            return await _get_gemini_edge_suggestions(nodes, context, max_suggestions)
+        else:
+            # Fallback to mock for unsupported providers
+            return _get_mock_edge_suggestions(nodes, max_suggestions)
+    except Exception as e:
+        print(f"AI edge suggestion error: {e}")
+        # Fallback to mock on error
+        return _get_mock_edge_suggestions(nodes, max_suggestions)
+
+
+def _get_mock_edge_suggestions(nodes: List[Dict[str, Any]], max_suggestions: int) -> List[Dict[str, Any]]:
+    """Fallback mock suggestions when AI is unavailable"""
+    mock_suggestions = []
+
+    # Generate suggestions between pairs of nodes
+    for i in range(len(nodes)):
+        for j in range(i + 1, min(i + 3, len(nodes))):
+            from_node = nodes[i]
+            to_node = nodes[j]
+
+            # Mock edge type based on node types
+            if from_node['type'] == 'pattern' and to_node['type'] == 'workflow':
+                edge_type = "enables"
+                description = f"{from_node['name']} pattern enables the {to_node['name']}"
+                reasoning = "Patterns typically enable workflows by providing reusable methodologies"
+            elif from_node['type'] == 'pattern' and to_node['type'] == 'pattern':
+                edge_type = "complements"
+                description = f"{from_node['name']} complements {to_node['name']}"
+                reasoning = "Both patterns work together in the development process"
+            else:
+                edge_type = "requires"
+                description = f"{from_node['name']} requires {to_node['name']}"
+                reasoning = "Sequential dependency detected between these concepts"
+
+            mock_suggestions.append({
+                "from_node": from_node['id'],
+                "to_node": to_node['id'],
+                "edge_type": edge_type,
+                "description": description,
+                "confidence": 0.75 + (i * 0.05),
+                "reasoning": reasoning
+            })
+
+    return mock_suggestions[:max_suggestions]
+
+
+async def _get_gemini_edge_suggestions(
+    nodes: List[Dict[str, Any]],
+    context: str,
+    max_suggestions: int
+) -> List[Dict[str, Any]]:
+    """Get edge suggestions from Gemini AI"""
+
+    # Create the prompt for Gemini
+    prompt = f"""{context}
+
+Please analyze these nodes and suggest meaningful relationships (edges) between them.
+
+For each suggestion, provide:
+1. from_node: The ID of the source node
+2. to_node: The ID of the target node
+3. edge_type: A concise relationship type (e.g., "requires", "enables", "implements", "complements", "extends")
+4. description: A clear description of the relationship
+5. confidence: A number between 0.0 and 1.0 indicating how confident you are in this suggestion
+6. reasoning: Your reasoning for suggesting this relationship
+
+Return your response as a JSON array of suggestions. Example format:
+[
+  {{
+    "from_node": "node_id_1",
+    "to_node": "node_id_2",
+    "edge_type": "enables",
+    "description": "Node 1 enables Node 2 by providing foundational patterns",
+    "confidence": 0.85,
+    "reasoning": "Based on the node types and descriptions, Node 1 provides the methodological foundation that Node 2 builds upon"
+  }}
+]
+
+Provide up to {max_suggestions} suggestions. Only suggest edges that make logical sense based on the node types, descriptions, and existing relationships.
+
+Available node IDs: {', '.join([n['id'] for n in nodes])}
+
+IMPORTANT: Return ONLY the JSON array, no additional text or formatting.
+"""
+
+    # Initialize Gemini model
+    model = genai.GenerativeModel('gemini-2.5-flash')
+
+    # Generate suggestions
+    response = model.generate_content(prompt)
+
+    # Parse the response
+    try:
+        # Extract JSON from response
+        response_text = response.text.strip()
+
+        # Remove markdown code blocks if present
+        if response_text.startswith("```json"):
+            response_text = response_text[7:]
+        if response_text.startswith("```"):
+            response_text = response_text[3:]
+        if response_text.endswith("```"):
+            response_text = response_text[:-3]
+        response_text = response_text.strip()
+
+        # Parse JSON
+        suggestions = json_lib.loads(response_text)
+
+        # Validate and filter suggestions
+        valid_suggestions = []
+        node_ids = {n['id'] for n in nodes}
+
+        for suggestion in suggestions:
+            # Validate required fields
+            if all(k in suggestion for k in ['from_node', 'to_node', 'edge_type', 'description', 'confidence', 'reasoning']):
+                # Validate node IDs exist
+                if suggestion['from_node'] in node_ids and suggestion['to_node'] in node_ids:
+                    # Ensure confidence is between 0 and 1
+                    suggestion['confidence'] = max(0.0, min(1.0, float(suggestion['confidence'])))
+                    valid_suggestions.append(suggestion)
+
+        return valid_suggestions[:max_suggestions]
+
+    except Exception as e:
+        print(f"Error parsing Gemini response: {e}")
+        print(f"Response text: {response.text}")
+        # Fallback to mock on parse error
+        return _get_mock_edge_suggestions(nodes, max_suggestions)
+
+
+async def _get_ai_analysis(
+    context: str,
+    analysis_type: str,
+    provider: str
+) -> Dict[str, Any]:
+    """
+    Get comprehensive analysis from AI provider.
+    Returns natural language insights + structured suggestions.
+    """
+    # Check if AI is configured
+    if not genai or not GEMINI_API_KEY or GEMINI_API_KEY == "your_gemini_api_key_here":
+        # Fallback to mock analysis if no API key
+        return _get_mock_analysis()
+
+    try:
+        if provider == "gemini":
+            return await _get_gemini_analysis(context, analysis_type)
+        else:
+            return _get_mock_analysis()
+    except Exception as e:
+        print(f"AI analysis error: {e}")
+        return _get_mock_analysis()
+
+
+def _get_mock_analysis() -> Dict[str, Any]:
+    """Fallback mock analysis when AI is unavailable"""
+    return {
+        "analysis": "AI analysis is not configured. Please add GEMINI_API_KEY to enable intelligent relationship analysis.",
+        "suggestions": [],
+        "existing_connections": [],
+        "insights": [
+            "Configure AI provider to get intelligent insights",
+            "Add GEMINI_API_KEY to .env file"
+        ]
+    }
+
+
+async def _get_gemini_analysis(
+    context: str,
+    analysis_type: str
+) -> Dict[str, Any]:
+    """
+    Get enhanced structured analysis from Gemini AI.
+    Returns: summary, conflicts, synergies, workflow_suggestion, missing_links, insights
+    """
+
+    # Create enhanced prompt for structured analysis
+    prompt = f"""{context}
+
+Please provide a comprehensive analysis of these knowledge graph nodes and their relationships.
+
+Structure your response as a JSON object with the following fields:
+
+1. **summary**: A high-level overview (2-3 sentences) of how these nodes relate to each other
+2. **conflicts**: Array of potential conflicts or contradictions
+   - Each conflict should have: description (string), nodes (array of node names involved)
+3. **synergies**: Array of powerful combinations or amplifications
+   - Each synergy should have: description (string), nodes (array of node names), strength (0.0-1.0)
+4. **workflow_suggestion**: A suggested order or flow for using these nodes together (string)
+5. **missing_links**: Array of connections that should exist but don't
+   - Each missing link: from_node (name), to_node (name), edge_type (string), reasoning (string)
+6. **insights**: Array of key insights (strings) - high-level patterns or observations
+
+Example format:
+{{
+  "summary": "These nodes form a coherent workflow for...",
+  "conflicts": [
+    {{
+      "description": "Node A and Node B have opposing approaches to...",
+      "nodes": ["Node A", "Node B"]
+    }}
+  ],
+  "synergies": [
+    {{
+      "description": "When combined, Node X amplifies Node Y by...",
+      "nodes": ["Node X", "Node Y"],
+      "strength": 0.85
+    }}
+  ],
+  "workflow_suggestion": "Start with Node A, then apply Node B, finally integrate Node C...",
+  "missing_links": [
+    {{
+      "from_node": "Node A",
+      "to_node": "Node B",
+      "edge_type": "enables",
+      "reasoning": "Node A provides the foundation that Node B builds upon"
+    }}
+  ],
+  "insights": [
+    "Pattern: These nodes follow a hierarchical structure",
+    "Opportunity: Combining these could create a powerful workflow"
+  ]
+}}
+
+IMPORTANT: Return ONLY the JSON object, no additional text or formatting.
+"""
+
+    # Initialize Gemini model (use Flash for speed)
+    model = genai.GenerativeModel('gemini-2.0-flash-exp')
+
+    # Generate analysis
+    response = model.generate_content(prompt)
+
+    # Parse the response
+    try:
+        # Extract JSON from response
+        response_text = response.text.strip()
+
+        # Remove markdown code blocks if present
+        if response_text.startswith("```json"):
+            response_text = response_text[7:]
+        if response_text.startswith("```"):
+            response_text = response_text[3:]
+        if response_text.endswith("```"):
+            response_text = response_text[:-3]
+        response_text = response_text.strip()
+
+        # Parse JSON
+        analysis = json_lib.loads(response_text)
+
+        # Validate structure and provide defaults
+        result = {
+            "analysis": analysis.get("summary", "Analysis complete."),
+            "conflicts": analysis.get("conflicts", []),
+            "synergies": analysis.get("synergies", []),
+            "workflow_suggestion": analysis.get("workflow_suggestion", ""),
+            "missing_links": analysis.get("missing_links", []),
+            "suggestions": [],  # Legacy field for compatibility
+            "existing_connections": [],  # Will be populated by caller
+            "insights": analysis.get("insights", [])
+        }
+
+        return result
+
+    except Exception as e:
+        print(f"Error parsing Gemini analysis response: {e}")
+        print(f"Response text: {response.text}")
+        return _get_mock_analysis()
+
+
+# ==================== POSITION PERSISTENCE ENDPOINTS ====================
+
+@app.post("/api/positions/save")
+async def save_node_position(position: NodePosition):
+    """Save node position for persistent layout"""
+    try:
+        conn = db.get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute("""
+            INSERT OR REPLACE INTO node_positions (node_id, x, y, updated_at)
+            VALUES (?, ?, ?, datetime('now'))
+        """, (position.node_id, position.x, position.y))
+
+        conn.commit()
+        conn.close()
+
+        return {"success": True, "node_id": position.node_id}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/positions/save-batch")
+async def save_node_positions_batch(positions: List[NodePosition]):
+    """Save multiple node positions at once"""
+    try:
+        conn = db.get_connection()
+        cursor = conn.cursor()
+
+        for pos in positions:
+            cursor.execute("""
+                INSERT OR REPLACE INTO node_positions (node_id, x, y, updated_at)
+                VALUES (?, ?, ?, datetime('now'))
+            """, (pos.node_id, pos.x, pos.y))
+
+        conn.commit()
+        conn.close()
+
+        return {"success": True, "count": len(positions)}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/positions")
+async def get_all_positions():
+    """Get all saved node positions"""
+    try:
+        conn = db.get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute("SELECT node_id, x, y FROM node_positions")
+        rows = cursor.fetchall()
+        conn.close()
+
+        # Return as array of NodePosition objects to match frontend expectations
+        positions = [
+            {"node_id": row[0], "x": row[1], "y": row[2]}
+            for row in rows
+        ]
+
+        return positions
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.delete("/api/positions/clear")
+async def clear_all_positions():
+    """Clear all saved positions (reset layout)"""
+    try:
+        conn = db.get_connection()
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM node_positions")
+        conn.commit()
+        conn.close()
+
+        return {"success": True, "message": "All positions cleared"}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ==================== SELECTION SETS ENDPOINTS ====================
+
+@app.post("/api/selections/save")
+async def save_selection_set(selection: SelectionSet):
+    """Save a named selection set"""
+    try:
+        import json
+        conn = db.get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute("""
+            INSERT INTO selection_sets (name, description, node_ids, created_at)
+            VALUES (?, ?, ?, datetime('now'))
+        """, (selection.name, selection.description, json.dumps(selection.node_ids)))
+
+        selection_id = cursor.lastrowid
+        conn.commit()
+        conn.close()
+
+        return {"success": True, "selection_id": selection_id}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/selections")
+async def get_selection_sets():
+    """Get all saved selection sets"""
+    try:
+        import json
+        conn = db.get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute("""
+            SELECT id, name, description, node_ids, created_at
+            FROM selection_sets
+            ORDER BY created_at DESC
+        """)
+
+        rows = cursor.fetchall()
+        conn.close()
+
+        selections = []
+        for row in rows:
+            selections.append({
+                "id": row[0],
+                "name": row[1],
+                "description": row[2],
+                "node_ids": json.loads(row[3]),
+                "created_at": row[4]
+            })
+
+        return {"selections": selections}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.delete("/api/selections/{selection_id}")
+async def delete_selection_set(selection_id: int):
+    """Delete a selection set"""
+    try:
+        conn = db.get_connection()
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM selection_sets WHERE id = ?", (selection_id,))
+        conn.commit()
+        conn.close()
+
+        return {"success": True, "message": f"Selection {selection_id} deleted"}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ==================== WORKFLOW CONNECTIONS ENDPOINTS ====================
+
+@app.post("/api/workflows/save")
+async def save_workflow_connection(workflow: WorkflowConnection):
+    """Save a workflow connection (visual pipeline)"""
+    try:
+        import json
+        conn = db.get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute("""
+            INSERT INTO workflow_connections (name, node_ids, connection_type, metadata, created_at)
+            VALUES (?, ?, ?, ?, datetime('now'))
+        """, (workflow.name, json.dumps(workflow.node_ids), workflow.connection_type,
+              json.dumps(workflow.metadata) if workflow.metadata else None))
+
+        workflow_id = cursor.lastrowid
+        conn.commit()
+        conn.close()
+
+        return {"success": True, "workflow_id": workflow_id}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/workflows")
+async def get_workflow_connections():
+    """Get all saved workflow connections"""
+    try:
+        import json
+        conn = db.get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute("""
+            SELECT id, name, node_ids, connection_type, metadata, created_at
+            FROM workflow_connections
+            ORDER BY created_at DESC
+        """)
+
+        rows = cursor.fetchall()
+        conn.close()
+
+        workflows = []
+        for row in rows:
+            workflows.append({
+                "id": row[0],
+                "name": row[1],
+                "node_ids": json.loads(row[2]),
+                "connection_type": row[3],
+                "metadata": json.loads(row[4]) if row[4] else {},
+                "created_at": row[5]
+            })
+
+        return {"workflows": workflows}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.delete("/api/workflows/{workflow_id}")
+async def delete_workflow_connection(workflow_id: int):
+    """Delete a workflow connection"""
+    try:
+        conn = db.get_connection()
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM workflow_connections WHERE id = ?", (workflow_id,))
+        conn.commit()
+        conn.close()
+
+        return {"success": True, "message": f"Workflow {workflow_id} deleted"}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ==================== WEBSOCKET ENDPOINT ====================
+
+@app.websocket("/ws/collaboration")
+async def websocket_endpoint(websocket: WebSocket):
+    """WebSocket endpoint for real-time collaboration"""
+    await websocket.accept()
+    collab.register_connection(websocket)
+
+    try:
+        # Send initial context
+        context = collab.get_current_context()
+        await websocket.send_json({
+            "type": "context",
+            "context": context
+        })
+
+        # Listen for messages
+        while True:
+            data = await websocket.receive_json()
+
+            # Handle different message types
+            if data.get("type") == "ping":
+                await websocket.send_json({"type": "pong"})
+
+            elif data.get("type") == "request_context":
+                context = collab.get_current_context()
+                await websocket.send_json({
+                    "type": "context",
+                    "context": context
+                })
+
+            elif data.get("type") == "user_message":
+                # Handle user message (already handled by REST API)
+                pass
+
+    except WebSocketDisconnect:
+        collab.unregister_connection(websocket)
+        print("WebSocket client disconnected")
+    except Exception as e:
+        print(f"WebSocket error: {e}")
+        collab.unregister_connection(websocket)
+
+
+# ==================== STARTUP ====================
+
+@app.on_event("startup")
+async def startup_event():
+    """Initialize on startup"""
+    print("=" * 60)
+    print("Knowledge Graph Factory Backend")
+    print("=" * 60)
+    print(f"Database: {DATABASE_PATH}")
+    print(f"CORS Origins: {CORS_ORIGINS}")
+
+    try:
+        intelligence.ensure_intelligence_tables()
+        rag_studio.ensure_tables()
+        stats = db.get_stats()
+        print(f"Nodes: {stats['nodes']['total']}")
+        print(f"Edges: {stats['edges']['total']}")
+        print("Graph intelligence tables: ready")
+        print("RAG Studio tables: ready")
+        print("Backend ready!")
+    except Exception as e:
+        print(f"Warning: Could not load stats: {e}")
+
+    print("=" * 60)
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    host = os.getenv("HOST", "127.0.0.1")
+    port = int(os.getenv("PORT", "8000"))
+    reload = os.getenv("RELOAD", "true").lower() == "true"
+
+    uvicorn.run(
+        "main:app",
+        host=host,
+        port=port,
+        reload=reload
+    )

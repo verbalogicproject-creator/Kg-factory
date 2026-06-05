@@ -1,0 +1,14 @@
+{
+  "content": "uld be phrased as behavior a human can verify (\"after starting the server, navigating to [http://localhost:8080/health](http://localhost:8080/health) returns HTTP 200 with body OK\") rather than internal attributes (\"added a HealthCheck struct\"). If a change is internal, explain how its impact can still be demonstrated (for example, by running tests that fail before and pass after, and by showing a scenario that uses the new behavior).\n\nSpecify repository context explicitly. Name files with full repository-relative paths, name functions and modules precisely, and describe where new files should be created. If touching multiple areas, include a short orientation paragraph that explains how those parts fit together so a novice can navigate confidently. When running commands, show the working directory and exact command line. When outcomes depend on environment, state the assumptions and provide alternatives when reasonable.\n\nBe idempotent and safe. Write the steps so they can be run multiple times without causing damage or drift. If a step can fail halfway, include how to retry or adapt. If a migration or destructive operation is necessary, spell out backups or safe fallbacks. Prefer ",
+  "content_hash": "f51c4213be90c1ab254b52f65fd833b4ef145e2564a1095115f29e9871ebb55d",
+  "created_at": "2026-06-04T14:10:20Z",
+  "id": "src_b29982f35b4029f6",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/1d569493745b8f55.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/codex_exec_plans.md"
+}

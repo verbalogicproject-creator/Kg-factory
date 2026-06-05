@@ -1,0 +1,14 @@
+{
+  "content": "# Related resources from around the web\n\nPeople are writing great tools and papers for improving outputs from GPT. Here are some cool ones we've seen:\n\n",
+  "content_hash": "52bf2b8b661b22a8990a7b4dd3a768faf0d60f473273ea1f25093ba2154065e1",
+  "created_at": "2026-06-04T15:16:39Z",
+  "id": "src_d40ca6ab472f566d",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/d2eec32f093ea8fb.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/related_resources.md"
+}

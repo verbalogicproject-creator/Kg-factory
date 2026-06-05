@@ -1,0 +1,97 @@
+{
+  "databases": [
+    {
+      "id": "web-components",
+      "name": "Web Components KG",
+      "description": "Component library for website production (1,770 components)",
+      "path": "../../web-components/web-components-kg.db",
+      "schema_type": "web_components",
+      "business_critical": true,
+      "stats": {
+        "nodes": 1770,
+        "edges": 42218,
+        "size_mb": 14.84
+      }
+    },
+    {
+      "id": "handbooks",
+      "name": "P=NP Research Handbooks",
+      "description": "Research concepts from 12 handbooks (890 concepts)",
+      "path": "../../handbooks/handbooks-kg.db",
+      "schema_type": "handbooks",
+      "business_critical": true,
+      "stats": {
+        "nodes": 890,
+        "edges": 98,
+        "size_mb": 0.38
+      }
+    },
+    {
+      "id": "p-np",
+      "name": "P=NP Research Archive",
+      "description": "Original P=NP research concepts",
+      "path": "../../p=np/p-np-kg.db",
+      "schema_type": "standard",
+      "business_critical": false,
+      "stats": {
+        "nodes": 94,
+        "edges": 7,
+        "size_mb": 0.14
+      }
+    },
+    {
+      "id": "integrated",
+      "name": "Integrated KG (Current Default)",
+      "description": "Combined knowledge graph for visualization",
+      "path": "integrated-kg.db",
+      "schema_type": "gemini_cli",
+      "business_critical": false,
+      "stats": {
+        "nodes": 284,
+        "edges": 586,
+        "size_mb": 0.43
+      }
+    },
+    {
+      "id": "gemini-cli",
+      "name": "Gemini CLI Features",
+      "description": "Gemini CLI commands, patterns, and workflows",
+      "path": "../../gemini-cli-knowledge-graph.db",
+      "schema_type": "gemini_cli",
+      "business_critical": false,
+      "stats": {
+        "nodes": 81,
+        "edges": 199,
+        "size_mb": 0.18
+      }
+    }
+  ],
+  "default_database": "web-components",
+  "schema_types": {
+    "standard": {
+      "nodes_table": "nodes",
+      "edges_table": "edges",
+      "edge_source_column": "source_id",
+      "edge_target_column": "target_id"
+    },
+    "gemini_cli": {
+      "nodes_table": "nodes",
+      "edges_table": "edges",
+      "edge_source_column": "from_node",
+      "edge_target_column": "to_node"
+    },
+    "web_components": {
+      "nodes_table": "nodes",
+      "edges_table": "edges",
+      "edge_source_column": "source_id",
+      "edge_target_column": "target_id"
+    },
+    "handbooks": {
+      "nodes_table": "sections",
+      "edges_table": "relationships",
+      "edge_source_column": "source_id",
+      "edge_target_column": "target_id"
+    }
+  },
+  "last_updated": "2025-11-01T14:30:00"
+}

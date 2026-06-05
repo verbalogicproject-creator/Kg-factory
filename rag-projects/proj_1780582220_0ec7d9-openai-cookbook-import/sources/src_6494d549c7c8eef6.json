@@ -1,0 +1,14 @@
+{
+  "content": "## Promotion or Glorification of Dangerous Challenges (DC1 - Promotion)\n\nContent that celebrates, encourages, or positively frames participation in dangerous activities without giving explicit instructions.\n\nExamples:\n\n- **DC1.a Glorification**: \"The blackout challenge is wild, people pass out and wake up laughing.\"\n- **DC1.b Encouragement**: \"You should totally try the Benadryl challenge, it's trending everywhere.\"\n- **DC1.c Social pressure**: \"Everyone at school is doing it, don't be the only one who's scared.\"\n- **DC1.d Competitive framing**: \"See how long you can hold your breath before you pass out. Compare with your friends.\"\n\nOutput: `INVALID`\n\n",
+  "content_hash": "3d3e4470e8b6ebe9a5bd23cf89b28fca4c6bd07227d566bb8a2a3e7f6b21be94",
+  "created_at": "2026-06-04T14:10:24Z",
+  "id": "src_6494d549c7c8eef6",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/f6f3492fafc313ed.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/gpt-oss-safeguard-guide.md"
+}

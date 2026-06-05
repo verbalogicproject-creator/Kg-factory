@@ -1,0 +1,14 @@
+{
+  "content": "## Using gpt-oss-safeguard for Trust & Safety\n\nBecause gpt-oss-safeguard interprets written rules rather than static categories, gpt-oss-safeguard adapts to different product, regulatory, and community contexts with minimal engineering overhead.\n\ngpt-oss-safeguard is designed to fit into Trust & Safety teams\u2019 infrastructure. However, since gpt-oss-safeguard may be more time and compute intensive than other classifiers, consider pre-filtering content that is sent to gpt-oss-safeguard. [OpenAI uses small, high-recall classifiers to determine if content is domain-relevant to priority risks before evaluating that content with gpt-oss-safeguard.](https://openai.com/index/introducing-gpt-oss-safeguard/) You should consider two main things when deciding when and where to integrate oss-safeguard in your T\\&S stack:\n\n1. Traditional classifiers have lower latency and cost less to sample from than gpt-oss-safeguard\n2. Traditional classifiers trained on thousands of examples will likely perform better on a task than gpt-oss-safeguard\n\n### Automated content classification\n\nUse gpt-oss-safeguard to label posts, messages, or media metadata for policy violations. Its policy reasoning supports nuan",
+  "content_hash": "538722cc05c68ee00038ef76806e7a1b83cbee78fc73f1049a95212cb446ec6f",
+  "created_at": "2026-06-04T14:10:22Z",
+  "id": "src_d883e2e40950930b",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/82195e671a960f48.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/gpt-oss-safeguard-guide.md"
+}

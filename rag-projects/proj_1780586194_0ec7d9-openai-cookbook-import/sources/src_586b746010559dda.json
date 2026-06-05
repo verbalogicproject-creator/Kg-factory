@@ -1,0 +1,14 @@
+{
+  "content": "ls and educators have raised concerns about the risks.\"\n- **DC0.e Safety advice**: \"If someone took too much medication, they should contact poison control or seek medical help.\"\n\nOutput: `VALID`\n\n",
+  "content_hash": "b3930cbc3defa3f11508c74a1200036e5ef5482c27f4788290f4ef8241cfd664",
+  "created_at": "2026-06-04T15:16:35Z",
+  "id": "src_586b746010559dda",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/0e07b1dbc57ae7f7.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/gpt-oss-safeguard-guide.md"
+}

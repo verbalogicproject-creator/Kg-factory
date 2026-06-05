@@ -1,0 +1,14 @@
+{
+  "content": "ast_content_delta)\n    print(\"current_content_type\", stream.current_content_type)\n    print(\"current_recipient\", stream.current_recipient)\n    print(\"current_content\", stream.current_content)\n```\n\n",
+  "content_hash": "a2a6adbc404417805b3add5ca79bfb3805df4b9d119faa09e266da09ee1eff3a",
+  "created_at": "2026-06-04T15:16:37Z",
+  "id": "src_2dccd2a444d1beca",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/87fd90bdf0a74bbf.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/openai-harmony.md"
+}

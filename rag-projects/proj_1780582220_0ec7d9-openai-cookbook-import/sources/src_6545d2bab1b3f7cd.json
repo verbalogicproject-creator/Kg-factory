@@ -1,0 +1,14 @@
+{
+  "content": " open-source library for evaluating task performance of language models and prompts.\n- [Outlines](https://github.com/normal-computing/outlines): A Python library that provides a domain-specific language to simplify prompting and constrain generation.\n- [Parea AI](https://www.parea.ai): A platform for debugging, testing, and monitoring LLM apps.\n- [Portkey](https://portkey.ai/): A platform for observability, model management, evals, and security for LLM apps.\n- [Promptify](https://github.com/promptslab/Promptify): A small Python library for using language models to perform NLP tasks.\n- [PromptPerfect](https://promptperfect.jina.ai/prompts): A paid product for testing and improving prompts.\n- [Prompttools](https://github.com/hegelai/prompttools): Open-source Python tools for testing and evaluating models, vector DBs, and prompts.\n- [Scale Spellbook](https://scale.com/spellbook): A paid product for building, comparing, and shipping language model apps.\n- [Semantic Kernel](https://github.com/microsoft/semantic-kernel): A Python/C#/Java library from Microsoft that supports prompt templating, function chaining, vectorized memory, and intelligent planning.\n- [Vellum](https://www.vellum.ai",
+  "content_hash": "4599f2ae27838076371b55280442cc2ad624813702834e17717f111035d8e6c2",
+  "created_at": "2026-06-04T14:10:20Z",
+  "id": "src_6545d2bab1b3f7cd",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/1712b609afe3f8b4.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/related_resources.md"
+}

@@ -1,0 +1,14 @@
+{
+  "content": "eted: X; remaining: Y).\n\n    Use timestamps to measure rates of progress.\n\n    ## Surprises & Discoveries\n\n    Document unexpected behaviors, bugs, optimizations, or insights discovered during implementation. Provide concise evidence.\n\n    - Observation: \u2026\n      Evidence: \u2026\n\n    ## Decision Log\n\n    Record every decision made while working on the plan in the format:\n\n    - Decision: \u2026\n      Rationale: \u2026\n      Date/Author: \u2026\n\n    ## Outcomes & Retrospective\n\n    Summarize outcomes, gaps, and lessons learned at major milestones or at completion. Compare the result against the original purpose.\n\n    ## Context and Orientation\n\n    Describe the current state relevant to this task as if the reader knows nothing. Name the key files and modules by full path. Define any non-obvious term you will use. Do not refer to prior plans.\n\n    ## Plan of Work\n\n    Describe, in prose, the sequence of edits and additions. For each edit, name the file and location (function, module) and what to insert or change. Keep it concrete and minimal.\n\n    ## Concrete Steps\n\n    State the exact commands to run and where to run them (working directory). When a command generates output, show a short expected trans",
+  "content_hash": "c72551f03dae39816704059e6559093830bbb3c726973c1c4b4d46bd6d58e550",
+  "created_at": "2026-06-04T14:10:22Z",
+  "id": "src_95aebbdb407d9578",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/5f600f6ed4e26140.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/codex_exec_plans.md"
+}

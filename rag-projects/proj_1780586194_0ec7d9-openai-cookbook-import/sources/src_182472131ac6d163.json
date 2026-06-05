@@ -1,0 +1,14 @@
+{
+  "content": "o provide general information to the system. This is different to what might be considered the \u201csystem prompt\u201d in other prompt formats. For that, check out the [developer message format](#developer-message-format).\n\nWe use the system message to define:\n\n1. The **identity** of the model \u2014 This should always stay as `You are ChatGPT, a large language model trained by OpenAI.` If you want to change the identity of the model, use the instructions in the [developer message](#developer-message-format).\n2. Meta **dates** \u2014 Specifically the `Knowledge cutoff:` and the `Current date:`\n3. The **reasoning effort** \u2014 As specified on the levels `high`, `medium`, `low`\n4. Available channels \u2014 For the best performance this should map to `analysis`, `commentary`, and `final`.\n5. Built-in tools \u2014 The model has been trained on both a `python` and `browser` tool. Check out the [built-in tools section](#built-in-tools) for details.\n\n**If you are defining functions,** it should also contain a note that all function tool calls must go to the `commentary` channel.\n\nFor the best performance stick to this format as closely as possible.\n\n#### Example system message\n\nThe most basic system message you should ",
+  "content_hash": "753193bc3f0537158ac2998c5706ccb8f1cb6af3b89bf8831834afd701ec6c63",
+  "created_at": "2026-06-04T15:16:35Z",
+  "id": "src_182472131ac6d163",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/10cacf6e2bc403a2.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/openai-harmony.md"
+}

@@ -1,0 +1,14 @@
+{
+  "content": " will do medium level reasoning. To control the reasoning you can specify in the [system message](#system-message-format) the reasoning level as `low`, `medium`, or `high`. The recommended format is:\n\n```\nReasoning: high\n```\n\nThe model will output its raw chain-of-thought (CoT) as assistant messages into the `analysis` channel while the final response will be output as `final`.\n\nFor example for the question `What is 2 + 2?` the model output might look like this:\n\n```\n<|channel|>analysis<|message|>User asks: \"What is 2 + 2?\" Simple arithmetic. Provide answer.<|end|>\n<|start|>assistant<|channel|>final<|message|>2 + 2 = 4.<|return|>\n```\n\nIn this case the CoT is\n\n```\nUser asks: \u201cWhat is 2 + 2?\u201d Simple arithmetic. Provide answer.\n```\n\nAnd the actual answer is:\n\n```\n2 + 2 = 4\n```\n\n**Important:**  \nThe model has not been trained to the same safety standards in the chain-of-thought as it has for final output. You should not show the chain-of-thought to your users, as they might contain harmful content. [Learn more in the model card](https://openai.com/index/gpt-oss-model-card/).\n\n#### Handling reasoning output in subsequent sampling\n\nIn general, you should drop any previous CoT content on ",
+  "content_hash": "13491d664152855415c57383fd6dc0dd732d4d3def028afeb0a7e2c03ee82922",
+  "created_at": "2026-06-04T14:10:23Z",
+  "id": "src_7d3dad4a3709a1ef",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/b8e3fbb1aca115ba.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/openai-harmony.md"
+}

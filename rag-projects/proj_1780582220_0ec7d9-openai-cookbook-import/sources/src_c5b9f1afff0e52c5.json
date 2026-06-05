@@ -1,0 +1,14 @@
+{
+  "content": " and Yujuai Wu et al. (2022)](https://arxiv.org/abs/2203.14465)\n\nTo learn more, read the [full paper](https://arxiv.org/abs/2203.14465).\n\n#### Implications\n\nUsing a few-shot prompt to extend or modify a fine-tuning dataset is an idea that can be generalized beyond explanation writing. For example, if you have large quantities of unstructured text that you want to train on, you may find opportunities to use a prompt to extract a structured dataset from your unstructured text, and then fine-tune a custom model on that structured dataset.\n\n",
+  "content_hash": "9501e1b9b7f137aa143744f72762d54412d7dd195bf51411e65097fa8235f24e",
+  "created_at": "2026-06-04T14:10:24Z",
+  "id": "src_c5b9f1afff0e52c5",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/da52e483be08ac4a.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/techniques_to_improve_reliability.md"
+}

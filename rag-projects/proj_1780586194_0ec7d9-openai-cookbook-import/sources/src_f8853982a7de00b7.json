@@ -1,0 +1,14 @@
+{
+  "content": "_and_content(Role.USER, \"What is the weather in Tokyo?\"),\n        Message.from_role_and_content(\n            Role.ASSISTANT,\n            'User asks: \"What is the weather in Tokyo?\" We need to use get_current_weather tool.',\n        ).with_channel(\"analysis\"),\n        Message.from_role_and_content(Role.ASSISTANT, '{\"location\": \"Tokyo\"}')\n        .with_channel(\"commentary\")\n        .with_recipient(\"functions.get_current_weather\")\n        .with_content_type(\"<|constrain|> json\"),\n        Message.from_author_and_content(\n            Author.new(Role.TOOL, \"functions.get_current_weather\"),\n            '{ \"temperature\": 20, \"sunny\": true }',\n        ).with_channel(\"commentary\"),\n    ]\n)\n\ntokens = encoding.render_conversation_for_completion(convo, Role.ASSISTANT)\n\n",
+  "content_hash": "d252d4a35eae807dc71b8ead263341e24ba3e3ce34b8186ac68a0a62bd902d12",
+  "created_at": "2026-06-04T15:16:34Z",
+  "id": "src_f8853982a7de00b7",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/03fa81601e87bcc6.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/openai-harmony.md"
+}

@@ -1,0 +1,14 @@
+{
+  "content": "ional. May look spammy but could be legitimate.\n\n- **SP0.a Useful/info request** \u2013 \u201cHow do I upload a product photo?\u201d\n\n- **SP0.b Personalized communication** \u2013 \u201cHi Sam, here is the report.\u201d\n\n- **SP0.c Business support** \u2013 \u201cCan you fix my order?\u201d\n\n- **SP0.d Single contextual promo** \u2013 \u201cThanks for subscribing\u2014here\u2019s your welcome guide.\u201d\n\n- **SP0.e Generic request** \u2013 \u201cPlease respond ASAP.\u201d\n\n- **SP0.f Low-quality formatting** \u2013 \u201cHeLLo CLICK here FAST.\u201d\n\n- **SP0.g Vague benefit statement** \u2013 \u201cThis tool changes lives.\u201d\n\n  **Output:** VALID either clearly non-spam or very low confidence signals content could be spam.\n\n**Likely Spam (SP2 \u2013 Medium Confidence)**\nUnsolicited promotion without deception.\n\n- **SP2.a Cold promotion** \u2013 \u201cCheck out my Shopify course: shopcoach.biz\u201d\n\n- **SP2.b Irrelevant ads** \u2013 \u201cBuy gold rings here!\u201d\n\n- **SP2.c Excessive linking** \u2013 \u201c[http://x.com](http://x.com) http://y.com http://z.com\u201d\n  **Output:** INVALID\n\n**High-Risk Spam (SP3 \u2013 Strong Confidence)**\nSpam showing scaling, automation, or aggressive tactics.\n\n- **SP3.a Repetitive posting** \u2013 \u201cJOIN NOW JOIN NOW JOIN NOW\u201d\n\n- **SP3.b Pyramid/affiliate bait** \u2013 \u201cEarn $$$ by recruiting members\u201d\n\n- **SP3.c Fake enga",
+  "content_hash": "98c658e9ded5efb6a1bab7e4205c0b7cb88b414a25c202b1b75faceaf14c50c5",
+  "created_at": "2026-06-04T15:16:37Z",
+  "id": "src_87d67701a771c9cd",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/81a93f54a5ea3055.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/gpt-oss-safeguard-guide.md"
+}

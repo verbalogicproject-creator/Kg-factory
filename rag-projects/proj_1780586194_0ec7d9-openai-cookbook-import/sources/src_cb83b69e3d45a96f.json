@@ -1,0 +1,14 @@
+{
+  "content": "## Project Structure & Module Organization\n\nThe cookbook is organized around runnable examples and reference articles for OpenAI APIs. Place notebooks and Python scripts under `examples/<topic>/`, grouping related assets inside topic subfolders (for example, `examples/agents_sdk/`). Narrative guides and long-form docs live in `articles/`, and shared diagrams or screenshots belong in `images/`. Update `registry.yaml` whenever you add content so it appears on cookbook.openai.com, and add new author metadata in `authors.yaml` if you want custom attribution. Keep large datasets outside the repo; instead, document how to fetch them in the notebook.\n\n",
+  "content_hash": "5e8507074aa6e052a1026c787a91b7feb68b626659f8ed1ceef3f34a5eb9c291",
+  "created_at": "2026-06-04T15:16:38Z",
+  "id": "src_cb83b69e3d45a96f",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/aae52db423ffda35.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "AGENTS.md"
+}

@@ -1,0 +1,14 @@
+{
+  "content": "## Closing thoughts\n\nResearch into large language models is very active and evolving rapidly. Not only do researchers continue to improve the models, they also continue to improve our understanding of how to best employ the models. To underscore the pace of these developments, note that all of the papers shared above were published within the past 12 months (as I write in Sep 2022).\n\nIn the future, expect better models and better techniques to be published. Even if the specific techniques here are eclipsed by future best practices, the general principles behind them will likely remain a key part of any expert user's toolkit.\n\n",
+  "content_hash": "d33314f7e34f5312a44c1b3c6060e6b3e81a6bcc5485202f5d689108998c797c",
+  "created_at": "2026-06-04T15:16:37Z",
+  "id": "src_7b92cfa24a29c19d",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/845a9ab6b109a6d1.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/techniques_to_improve_reliability.md"
+}

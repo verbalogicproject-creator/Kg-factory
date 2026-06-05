@@ -1,0 +1,14 @@
+{
+  "content": "our functions into a namespace, generally `functions` is the namespace you should use to not conflict with [other tools](#built-in-tools) that the model might have been trained on.\n\nHere\u2019s a complete input example including the definition of two functions:\n\n```\n<|start|>system<|message|>You are ChatGPT, a large language model trained by OpenAI.\nKnowledge cutoff: 2024-06\nCurrent date: 2025-06-28\n\nReasoning: high\n\n",
+  "content_hash": "1871bb933eb4c16bf2b38283a34b37ab21679af0d1cc5d07e0bf5b2432d0ca71",
+  "created_at": "2026-06-04T15:16:35Z",
+  "id": "src_bf493789e5c8a285",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/17ecb4323be94f5a.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/openai-harmony.md"
+}

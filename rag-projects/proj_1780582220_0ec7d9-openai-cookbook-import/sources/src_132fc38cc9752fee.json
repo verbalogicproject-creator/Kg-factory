@@ -1,0 +1,14 @@
+{
+  "content": "## Prerequisites and setup\n\nFor this cookbook, you will need a ChatGPT Business, Enterprise, or Edu workspace with access to workspace agents, and a set of apps (connectors) that enable your agent to access your calendar and account information. We'll use Google Calendar and Microsoft SharePoint to show a workflow that uses both Google Workspace and Microsoft 365 apps, but you can switch out any supported apps. Our agent will send notifications in Slack, but you can also use email or another notification surface.\n\nBefore you build, ask your workspace admin to confirm four settings:\n\n1. **Agents are enabled for your workspace.** Workspace owners can enable agents for the workspace and assign access to specific roles with RBAC.\n2. **You have permission to build and share agents.** An admin will need to enable you (or the appropriate RBAC group) to create agents. If you plan to share the agent, an admin may also need to enable publishing.\n3. **The apps you need are enabled.** For this cookbook, an admin would need to enable Google Calendar, Gmail, and SharePoint in workspace app settings.\n4. **[optional] Slack is approved for the workspace.** Only required if you want to interact with",
+  "content_hash": "d52e35b1060cad9c9cc7e0260af1e9a1c3a1925e64a3dd697907103454e6eb0b",
+  "created_at": "2026-06-04T14:10:24Z",
+  "id": "src_132fc38cc9752fee",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/faaccf91f002c5e3.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/chatgpt-agents-sales-meeting-prep.md"
+}

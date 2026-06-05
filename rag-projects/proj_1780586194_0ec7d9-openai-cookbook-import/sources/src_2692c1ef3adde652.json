@@ -1,0 +1,14 @@
+{
+  "content": "brary from Microsoft that supports prompt templating, function chaining, vectorized memory, and intelligent planning.\n- [Vellum](https://www.vellum.ai/): A paid AI product development platform to experiment with, evaluate, and deploy advanced LLM apps.\n- [Weights & Biases](https://wandb.ai/site/solutions/llmops): A paid product for tracking model training and prompt engineering experiments.\n- [YiVal](https://github.com/YiVal/YiVal): An open-source GenAI-Ops tool for tuning and evaluating prompts, retrieval configurations, and model parameters using customizable datasets, evaluation methods, and evolution strategies.\n\n",
+  "content_hash": "69612f66c5aad40898a60efe3a204ff04a29128fb96acd418726fb9729926fb3",
+  "created_at": "2026-06-04T15:16:35Z",
+  "id": "src_2692c1ef3adde652",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/213c0fcd84211bb9.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/related_resources.md"
+}

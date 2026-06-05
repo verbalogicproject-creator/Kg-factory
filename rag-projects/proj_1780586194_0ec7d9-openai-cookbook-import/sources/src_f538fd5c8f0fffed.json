@@ -1,0 +1,14 @@
+{
+  "content": "## Example Policy Prompts\n\nTry using any policy you\u2019ve already written, or use this template and fill in what you\u2019re trying to classify.\n\n```markdown\n",
+  "content_hash": "ce9345ccad207f3a821e4610823e01c86b3f8f99f705f926842d1d899606ff51",
+  "created_at": "2026-06-04T15:16:37Z",
+  "id": "src_f538fd5c8f0fffed",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/7f6300d6857355e4.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/gpt-oss-safeguard-guide.md"
+}

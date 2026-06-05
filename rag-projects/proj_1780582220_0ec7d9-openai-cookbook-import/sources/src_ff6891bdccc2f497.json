@@ -1,0 +1,14 @@
+{
+  "content": "## {format name}\n\n// {description or context}\n{schema}<|end|>\n```\n\nThe format name functions similar to the name you can specify for your schema in the [Responses API](https://platform.openai.com/docs/guides/structured-outputs?api-mode=responses#how-to-use) and the schema is a JSON Schema.\n\nAs an example, here\u2019s a developer message that defines a schema for a shopping list:\n\n```\n<|start|>developer<|message|># Instructions\n\nYou are a helpful shopping assistant\n\n",
+  "content_hash": "a8e5019eb22e134dcec2545bf0b460b4ccde489d8b26c78ddeb2c568161baf6c",
+  "created_at": "2026-06-04T14:10:21Z",
+  "id": "src_ff6891bdccc2f497",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/4c536122ba4404d2.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/openai-harmony.md"
+}

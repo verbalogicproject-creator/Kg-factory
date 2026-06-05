@@ -1,0 +1,5 @@
+{
+  "name": "Knowledge Graph Factory",
+  "description": "An interactive frontend to visualize and chat with a knowledge graph. This application provides a graph view using React Flow, a real-time chat panel, and a detailed inspection panel for nodes and edges, all interacting with a backend API.",
+  "requestFramePermissions": []
+}

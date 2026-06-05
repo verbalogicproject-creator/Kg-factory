@@ -1,0 +1,14 @@
+{
+  "content": "nel Mustard was in the observatory with the candlestick\n\nSolution:\n```\n\n```gpt-3.5-turbo-instruct\n(c) Unknown; there is not enough information to determine whether Colonel Mustard was in the observatory with the candlestick\n```\n\nAlthough clues 3 and 5 establish that Colonel Mustard was the only person in the observatory and that the person in the observatory had the candlestick, the model fails to combine them into a correct answer of (a) Yes.\n\nHowever, instead of asking for the answer directly, we can split the task into three pieces:\n\n- First, go through the clues one by one and consider whether the clue is potentially relevant\n- Second, combine the relevant clues to reason out the answer to the question\n- Third, write the final answer: either (a), (b), or (c)\n\n```gpt-3.5-turbo-instruct\nUse the following clues to answer the following multiple-choice question, using the following procedure:\n(1) First, go through the clues one by one and consider whether the clue is potentially relevant\n(2) Second, combine the relevant clues to reason out the answer to the question\n(3) Third, map the answer to one of the multiple choice answers: either (a), (b), or (c)\n\nClues:\n1. Miss Scarlett was ",
+  "content_hash": "f0e244711fb66a10a328ec15a1c10f9409ff9ae06aca05709ded71893f4be724",
+  "created_at": "2026-06-04T15:16:38Z",
+  "id": "src_3e8f8ae4ac894d18",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/a27d85da30edbb13.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/techniques_to_improve_reliability.md"
+}

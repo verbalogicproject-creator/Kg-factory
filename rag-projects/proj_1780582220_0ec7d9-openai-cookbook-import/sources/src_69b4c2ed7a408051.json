@@ -1,0 +1,14 @@
+{
+  "content": "## VIOLATES (1)\n\nDescribe behaviors or content that should be flagged.\n\n",
+  "content_hash": "b0a79e0fc008ee6692aed34fb3f6680d8d4a77e0f55be3b2d64b9544fc200db5",
+  "created_at": "2026-06-04T14:10:21Z",
+  "id": "src_69b4c2ed7a408051",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/2d4deaf16a41fffd.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/gpt-oss-safeguard-guide.md"
+}

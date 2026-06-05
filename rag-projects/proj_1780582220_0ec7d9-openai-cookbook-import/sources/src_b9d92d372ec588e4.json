@@ -1,0 +1,14 @@
+{
+  "content": "ach for violations and non-violations).\n\noss-safeguard can also evaluate multiple policies simultaneously, so long as all policies are included in the prompt. We have found that additional policies lead to small but meaningful degradations in accuracy, so we recommend experimenting with adding and removing policies if using oss-safeguard for multiple harm domains.\n\n",
+  "content_hash": "e8e44939d34378debcf8281fa3f22dcf992cf362a34d8113f442711f582e43ca",
+  "created_at": "2026-06-04T14:10:23Z",
+  "id": "src_b9d92d372ec588e4",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/d4a68d18dff3ce62.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/gpt-oss-safeguard-guide.md"
+}

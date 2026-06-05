@@ -1,0 +1,14 @@
+{
+  "content": "d chain of thought prompting / Self-taught reasoner\n\n[![graphical model of fine-tuned chain of thought prompting](/images/lm_cascades_fig3.png)\n<br>Source: _Language Model Cascades_ by David Dohan et al. (2022)](https://arxiv.org/abs/2207.10342)\n\n#### Selection-inference prompting\n\n[![graphical model of selection-inference prompting](/images/lm_cascades_fig4.png)\n<br>Source: _Language Model Cascades_ by David Dohan et al. (2022)](https://arxiv.org/abs/2207.10342)\n\n#### Verifiers\n\n[![graphical model of verifiers](/images/lm_cascades_fig5.png)\n<br>Source: _Language Model Cascades_ by David Dohan et al. (2022)](https://arxiv.org/abs/2207.10342)\n\n#### Implications\n\nAlthough formulating these techniques as probabilistic graphical models may not be immediately useful for solving any particular problem, the framework may be helpful in selecting, combining, and discovering new techniques.\n\n",
+  "content_hash": "a2d33f6ed6c517e1486429a7ab183a5efb35155ed3812c628d06e1c3d744626d",
+  "created_at": "2026-06-04T14:10:23Z",
+  "id": "src_f6e062c60d44c15a",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/a649628d5e8268e5.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/techniques_to_improve_reliability.md"
+}

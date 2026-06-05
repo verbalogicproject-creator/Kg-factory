@@ -1,0 +1,14 @@
+{
+  "content": "rly broad definitions, unclear examples, and borderline cases.\n\n### Policy Experimentation\n\ngpt-oss-safeguard\u2019s bring-your-own-policy design allows policy teams to A/B test alternative definitions directly in production without model retraining.\n\n",
+  "content_hash": "0583ca6e017ea05cc2bf6184640c69d4def91e655f3bc1636edce87f3f6aee2c",
+  "created_at": "2026-06-04T14:10:21Z",
+  "id": "src_5ba157b22e0f286b",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/56726a8bbaba5732.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/gpt-oss-safeguard-guide.md"
+}

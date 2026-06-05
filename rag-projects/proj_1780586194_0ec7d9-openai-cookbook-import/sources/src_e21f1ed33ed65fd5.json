@@ -1,0 +1,14 @@
+{
+  "content": "                                                                                                |\n| `assistant` | Output by the model which can either be a tool call or a message output. The output might also be associated with a particular \u201cchannel\u201d identifying what the intent of the message is. |\n| `tool`      | Messages representing the output of a tool call. The specific tool name will be used as the role inside a message.                                                                      |\n\nThese roles also represent the information hierarchy that the model applies in case there are any instruction conflicts: `system` \\> `developer` \\> `user` \\> `assistant` \\> `tool`\n\n#### Channels\n\nAssistant messages can be output in three different \u201cchannels\u201d. These are being used to separate between user-facing responses and internal facing messages.\n\n| Channel      | Purpose                                                                                                                                                                                                                                                                                                                               ",
+  "content_hash": "bc5c8ef798ea3c68cd2c36e6113a765356859c268e4356ac6b2de105a3eff63f",
+  "created_at": "2026-06-04T15:16:40Z",
+  "id": "src_e21f1ed33ed65fd5",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/f40218bc4b6c87b4.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/openai-harmony.md"
+}

@@ -1,0 +1,54 @@
+{
+  "entity_types": [
+    {
+      "description": "Research paper or report",
+      "name": "Paper"
+    },
+    {
+      "description": "Specific finding or assertion",
+      "name": "Claim"
+    },
+    {
+      "description": "Technique, experiment, or protocol",
+      "name": "Method"
+    },
+    {
+      "description": "Data source used as evidence",
+      "name": "Dataset"
+    },
+    {
+      "description": "Evaluation measure",
+      "name": "Metric"
+    },
+    {
+      "description": "Unresolved research direction",
+      "name": "OpenQuestion"
+    }
+  ],
+  "relation_types": [
+    {
+      "description": "Evidence supports a claim",
+      "name": "supports"
+    },
+    {
+      "description": "Work uses a method, metric, or dataset",
+      "name": "uses"
+    },
+    {
+      "description": "Entity is compared with another",
+      "name": "compares_to"
+    },
+    {
+      "description": "Builds on prior work",
+      "name": "extends"
+    },
+    {
+      "description": "Conflicts with another claim",
+      "name": "contradicts"
+    },
+    {
+      "description": "Loose reference",
+      "name": "mentions"
+    }
+  ]
+}

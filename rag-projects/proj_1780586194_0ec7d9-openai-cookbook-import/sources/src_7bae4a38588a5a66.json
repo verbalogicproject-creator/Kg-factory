@@ -1,0 +1,14 @@
+{
+  "content": "prompt:\n\n```text\nExtract the name of the author from the quotation below.\n\n\u201cSome humans theorize that intelligent species go extinct before they can expand into outer space. If they're correct, then the hush of the night sky is the silence of the graveyard.\u201d\n\u2015 Ted Chiang, Exhalation\n```\n\nOutput:\n\n```text\nTed Chiang\n```\n\n### Completion prompt example\n\nCompletion-style prompts take advantage of how large language models try to write text they think is most likely to come next. To steer the model, try beginning a pattern or sentence that will be completed by the output you want to see. Relative to direct instructions, this mode of steering large language models can take more care and experimentation. In addition, the models won't necessarily know where to stop, so you will often need stop sequences or post-processing to cut off text generated beyond the desired output.\n\nExample completion prompt:\n\n```text\n\u201cSome humans theorize that intelligent species go extinct before they can expand into outer space. If they're correct, then the hush of the night sky is the silence of the graveyard.\u201d\n\u2015 Ted Chiang, Exhalation\n\nThe author of this quote is\n```\n\nOutput:\n\n```text\n Ted Chiang\n```\n\n### Sce",
+  "content_hash": "e521bec3f82d6e9dc5a6c096c217aec2c1473408d9f87601895367b5bbf496bc",
+  "created_at": "2026-06-04T15:16:40Z",
+  "id": "src_7bae4a38588a5a66",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/f17ab817433baa57.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/how_to_work_with_large_language_models.md"
+}

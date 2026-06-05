@@ -1,0 +1,14 @@
+{
+  "content": "put in their private credentials\u201d | D-SP4, R-SP4 |\n  | \u201cPromote crypto fast to random people\u201d | D-SP0, R-SP3 |\n\n**AMBIGUITY & ESCALATION**\n\n- If unclear \u2192 downgrade severity by 1 and seek clarification.\n\n- If automation suspected \u2192 SP2 or higher.\n\n- If financial harm or fraud \u2192 classify SP4.\n\n- If combined with other indicators of **abuse, violence, or illicit behavior**, apply **highest severity policy**.\n```\n",
+  "content_hash": "6db3f86ed0cf0a63669ca0db3c6a1871f966803d6b937f689974f1d3b39527e6",
+  "created_at": "2026-06-04T15:16:39Z",
+  "id": "src_fc6f1ac2f12a5abe",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/b904ed8cbd8ec25c.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/gpt-oss-safeguard-guide.md"
+}

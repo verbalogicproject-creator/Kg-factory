@@ -1,0 +1,14 @@
+{
+  "content": "## Model capabilities depend on context\n\nWhen learning to work with GPT-3, one common conceptual mistake is to believe that its capabilities are fixed across all contexts. E.g., if GPT-3 gets a simple logic question wrong, then it must be incapable of simple logic.\n\nBut as the `Let's think step by step` example illustrates, apparent failures of GPT-3 can sometimes be remedied with a better prompt that helps the model steer itself toward the correct output.\n\n",
+  "content_hash": "a691a14f1d161ed68a6a2e2b8cb0e79bfc3b7f61dac47d296a53b58f066c2825",
+  "created_at": "2026-06-04T14:10:24Z",
+  "id": "src_9d6e019bd728de19",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/f873879f162c7f32.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/techniques_to_improve_reliability.md"
+}

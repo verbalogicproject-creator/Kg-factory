@@ -1,0 +1,14 @@
+{
+  "content": "## Milestones\n\nMilestones are narrative, not bureaucracy. If you break the work into milestones, introduce each with a brief paragraph that describes the scope, what will exist at the end of the milestone that did not exist before, the commands to run, and the acceptance you expect to observe. Keep it readable as a story: goal, work, result, proof. Progress and milestones are distinct: milestones tell the story, progress tracks granular work. Both must exist. Never abbreviate a milestone merely for the sake of brevity, do not leave out details that could be crucial to a future implementation.\n\nEach milestone must be independently verifiable and incrementally implement the overall goal of the execution plan.\n\n",
+  "content_hash": "b3582614e7bd59c079c6b6efbdb807194a454ae7e52cba3a50a05dd1f6251f96",
+  "created_at": "2026-06-04T15:16:40Z",
+  "id": "src_bb917df75ce6d344",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/f9dad7255aaba52e.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/codex_exec_plans.md"
+}

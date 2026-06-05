@@ -1,0 +1,14 @@
+{
+  "content": "## How oss-safeguard uses Policy Prompts\n\noss-safeguard is designed to use your written policy as its governing logic. While most models provide a confidence score based on the features it was trained on and require retraining for any policy changes, oss-safeguard makes decisions backed by reasoning within the boundaries of a provided taxonomy. This feature lets T\\&S teams deploy oss-safeguard as a policy-aligned reasoning layer within existing moderation or compliance systems. This also means that you can update or test new policies instantly without retraining the entire model.\n\n",
+  "content_hash": "bdb40b0f14eca1462b28dd66ea74738b8304d42ec96bccad9cbe9d708279c939",
+  "created_at": "2026-06-04T15:16:38Z",
+  "id": "src_84a6b102dba7460a",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/8fe73544b46cf3fc.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/gpt-oss-safeguard-guide.md"
+}

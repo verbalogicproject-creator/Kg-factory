@@ -1,0 +1,14 @@
+{
+  "content": "nt.\nClue 3: Colonel Mustard was the only person in the observatory. This clue is relevant.\nClue 4: Professor Plum was not in the library nor the billiard room. This clue is not relevant.\nClue 5: The person with the candlestick was in the observatory. This clue is relevant.\n\n(2) Second, combine the relevant clues to reason out the answer to the question:\nClue 3 and Clue 5 both say that the person with the candlestick was in the observatory. Colonel Mustard was the only person in the observatory, so Colonel Mustard was the person with the candlestick.\n\n(3) Third, write the final answer:\n(a) Yes; Colonel Mustard was in the observatory with the candlestick\n```\n\nBy giving the model more time and space to think, and guiding it along a reasoning plan, it's able to figure out the correct answer of (a) Yes.\n\nAnother benefit of splitting complex instructions into smaller subtasks is that it can help keep the model focused on each subtask.\n\nFor example, if we ask `gpt-3.5-turbo-instruct` to summarize a text in its original language, the model can lapse back into English:\n\n```gpt-3.5-turbo-instruct\nSummarize the text using the original language of the text. The summary should be one sentence l",
+  "content_hash": "3ea9f2268ce93f80f6c87e1dd306a27816a65c94a2645c055ba829f9070b0d7e",
+  "created_at": "2026-06-04T15:16:38Z",
+  "id": "src_179caa56ab4d339e",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/9a279ceac39a6c94.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/techniques_to_improve_reliability.md"
+}

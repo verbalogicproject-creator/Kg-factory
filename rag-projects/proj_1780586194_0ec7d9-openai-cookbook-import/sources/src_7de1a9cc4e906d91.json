@@ -1,0 +1,14 @@
+{
+  "content": "## Coding Style & Naming Conventions\n\nWrite Python to PEP 8 with four-space indentation, descriptive variable names, and concise docstrings that explain API usage choices. Name new notebooks with lowercase, dash-or-underscore-separated phrases that match their directory\u2014for example `examples/gpt-5/prompt-optimization-cookbook.ipynb`. Keep markdown cells focused and prefer numbered steps for multi-part workflows. Store secrets in environment variables such as `OPENAI_API_KEY`; never hard-code keys inside notebooks.\n\n",
+  "content_hash": "967cf0329a833a8c94362793bd4ad15048a6c46a9e9e372c4d4d33af142248be",
+  "created_at": "2026-06-04T15:16:40Z",
+  "id": "src_7de1a9cc4e906d91",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/f9737f9585bd7e6f.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "AGENTS.md"
+}

@@ -1,0 +1,10 @@
+{
+  "apply_policy": "review_then_apply",
+  "chunk_overlap": 150,
+  "chunk_size": 1200,
+  "embedding_provider": "onnx_minilm",
+  "extraction_provider": "gemini",
+  "kg_walk_depth": 1,
+  "template": "generic",
+  "top_k": 8
+}

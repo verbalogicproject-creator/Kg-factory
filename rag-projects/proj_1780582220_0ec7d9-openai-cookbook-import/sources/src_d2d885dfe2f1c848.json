@@ -1,0 +1,14 @@
+{
+  "content": "## Prompt the model to explain before answering\n\nAnother powerful technique for improving the reliability of answers is to prompt the model to gradually reason out the answer rather than jumping immediately to the final answer. By 'thinking aloud' the model can be far more likely to arrive at the correct answer.\n\n### Zero-shot\n\n#### Method\n\nPublished by [Takeshi Kojima et al. in 2022](https://arxiv.org/abs/2205.11916), the easiest way to prompt a model to reason out the answer is to simply prepend answers with `Let's think step by step.` Figure 2 illustrates an example:\n\n[![zero-shot reasoning example](/images/zero-shot_reasoners_fig2.png)\n<br>Source: _Large Language Models are Zero-Shot Reasoners_ by Takeshi Kojima et al. (2022).](https://arxiv.org/abs/2205.11916)\n\n#### Results\n\nApplying this simple trick to the MultiArith math dataset, the authors found `Let's think step by step` quadrupled the accuracy, from 18% to 79%!\n\n[![zero-shot reasoning example](/images/zero-shot_reasoners_tab5.png)\n<br>Source: _Large Language Models are Zero-Shot Reasoners_ by Takeshi Kojima et al. (2022).](https://arxiv.org/abs/2205.11916)\n\n#### Implications\n\nAlthough the `Let's think step by step` tric",
+  "content_hash": "cf8bb4e3c1f34ce3fb621d190707ae787beb1a4b35ca25a426543e4fdaab0587",
+  "created_at": "2026-06-04T14:10:21Z",
+  "id": "src_d2d885dfe2f1c848",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/37476ec10e3d9d3b.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/techniques_to_improve_reliability.md"
+}

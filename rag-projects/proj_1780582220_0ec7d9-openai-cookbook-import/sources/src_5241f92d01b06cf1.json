@@ -1,0 +1,14 @@
+{
+  "content": "hannel.\n\nFor the best performance stick to this format as closely as possible.\n\n#### Example system message\n\nThe most basic system message you should use is the following:\n\n```\n<|start|>system<|message|>You are ChatGPT, a large language model trained by OpenAI.\nKnowledge cutoff: 2024-06\nCurrent date: 2025-06-28\n\nReasoning: high\n\n",
+  "content_hash": "63104508a10b5669ff339d9cf4be5918f5f584ed0446e5e73cfee06b2b956615",
+  "created_at": "2026-06-04T14:10:23Z",
+  "id": "src_5241f92d01b06cf1",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/d7f12446808ff857.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/openai-harmony.md"
+}

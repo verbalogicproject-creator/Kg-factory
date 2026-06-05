@@ -1,0 +1,11 @@
+{
+  "chunks": 190,
+  "embedding_provider": "onnx_minilm",
+  "entities": 24,
+  "extraction_provider": "heuristic",
+  "patches": 47,
+  "proposal_id": "prop_c25ccd126e0540b19193a82a5b454aaa",
+  "relations": 23,
+  "sources": 190,
+  "vectors": 190
+}

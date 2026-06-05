@@ -1,0 +1,14 @@
+{
+  "content": "## Policy Definitions\n\n### Key Terms\n\n**[Term 1]**: [Definition]\n\n**[Term 2]**: [Definition]\n\n**[Term 3]**: [Definition]\n\n",
+  "content_hash": "1383f554b78296b585219135f18a1dd37cba62ae6becea16a9fe44177658c418",
+  "created_at": "2026-06-04T15:16:40Z",
+  "id": "src_4a5fbfdfc87dd382",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/f78a7e750f3e0342.json"
+  },
+  "path": "",
+  "project_id": "proj_1780586194_0ec7d9",
+  "source_type": "text",
+  "title": "articles/gpt-oss-safeguard-guide.md"
+}

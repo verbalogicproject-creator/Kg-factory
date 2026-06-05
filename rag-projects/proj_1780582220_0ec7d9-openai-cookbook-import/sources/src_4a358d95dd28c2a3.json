@@ -1,0 +1,14 @@
+{
+  "content": "ete Steps\n\n    State the exact commands to run and where to run them (working directory). When a command generates output, show a short expected transcript so the reader can compare. This section must be updated as work proceeds.\n\n    ## Validation and Acceptance\n\n    Describe how to start or exercise the system and what to observe. Phrase acceptance as behavior, with specific inputs and outputs. If tests are involved, say \"run <project\u2019s test command> and expect <N> passed; the new test <name> fails before the change and passes after>\".\n\n    ## Idempotence and Recovery\n\n    If steps can be repeated safely, say so. If a step is risky, provide a safe retry or rollback path. Keep the environment clean after completion.\n\n    ## Artifacts and Notes\n\n    Include the most important transcripts, diffs, or snippets as indented examples. Keep them concise and focused on what proves success.\n\n    ## Interfaces and Dependencies\n\n    Be prescriptive. Name the libraries, modules, and services to use and why. Specify the types, traits/interfaces, and function signatures that must exist at the end of the milestone. Prefer stable names and paths such as `crate::module::function` or `package.submod",
+  "content_hash": "8f4bcfaa16189e83af7d8e06c5412ff445a37046027d3804208b7cc1361daf63",
+  "created_at": "2026-06-04T14:10:20Z",
+  "id": "src_4a358d95dd28c2a3",
+  "metadata": {
+    "cell_type": "markdown",
+    "imported_from": "/data/data/com.termux/files/home/openai-cookbook-kg-rag/sources/02e0a0754010d157.json"
+  },
+  "path": "",
+  "project_id": "proj_1780582220_0ec7d9",
+  "source_type": "text",
+  "title": "articles/codex_exec_plans.md"
+}
