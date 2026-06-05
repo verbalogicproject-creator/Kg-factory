@@ -83,6 +83,42 @@ def _hash_api_key(plaintext: str) -> str:
     )
 
 
+def _b64_urldecode(s: str) -> bytes:
+    """Decode a urlsafe base64 string that has been stored without padding."""
+    pad = "=" * (-len(s) % 4)
+    return base64.urlsafe_b64decode(s + pad)
+
+
+def _verify_scrypt_hash(plaintext: str, encoded_hash: str) -> bool:
+    """Constant-time verify that `plaintext` was the input to `encoded_hash`.
+
+    `encoded_hash` is the 'scrypt$N$r$p$salt$key' shape produced by
+    `_hash_api_key`. Wrong format, decode errors, or scrypt-failure all
+    return False without raising — auth code must not leak parsing detail
+    via timing or exceptions.
+    """
+    try:
+        parts = encoded_hash.split("$")
+        if len(parts) != 6 or parts[0] != "scrypt":
+            return False
+        n = int(parts[1])
+        r = int(parts[2])
+        p = int(parts[3])
+        salt = _b64_urldecode(parts[4])
+        expected = _b64_urldecode(parts[5])
+        derived = hashlib.scrypt(
+            plaintext.encode("utf-8"),
+            salt=salt,
+            n=n,
+            r=r,
+            p=p,
+            dklen=len(expected),
+        )
+        return secrets.compare_digest(derived, expected)
+    except (ValueError, TypeError, OverflowError):
+        return False
+
+
 class CollaborationManager:
     """Manages collaboration state and messages between GUI and Claude"""
 
@@ -304,6 +340,134 @@ class CollaborationManager:
             f"{key_path} — set SAG_AGENT_KEY from this file for kg_execute.py."
         )
         return str(key_path)
+
+    # ==================== AGENT REGISTRY ====================
+
+    def register_agent(
+        self,
+        agent_id: str,
+        display_name: str,
+        permission_tier: str,
+        allowed_command_types: List[str],
+    ) -> str:
+        """Insert a new agent into the registry and return its plaintext
+        API key. The plaintext key is shown ONCE — only the hash is stored.
+
+        Raises ValueError on duplicate agent_id or invalid tier.
+        """
+        if permission_tier not in SAG_PERMISSION_TIERS:
+            raise ValueError(
+                f"invalid tier: {permission_tier!r}; "
+                f"expected one of {SAG_PERMISSION_TIERS}"
+            )
+
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT 1 FROM agent_registry WHERE agent_id = ?", (agent_id,)
+        )
+        if cursor.fetchone() is not None:
+            conn.close()
+            raise ValueError(f"agent_id already registered: {agent_id!r}")
+
+        plaintext_key = _generate_api_key()
+        cursor.execute(
+            """
+            INSERT INTO agent_registry
+            (agent_id, display_name, api_key_hash, permission_tier,
+             allowed_command_types, created_at, active)
+            VALUES (?, ?, ?, ?, ?, ?, 1)
+            """,
+            (
+                agent_id,
+                display_name,
+                _hash_api_key(plaintext_key),
+                permission_tier,
+                json.dumps(list(allowed_command_types)),
+                datetime.now().isoformat(),
+            ),
+        )
+        conn.commit()
+        conn.close()
+        return plaintext_key
+
+    def get_agent(self, agent_id: str) -> Optional[Dict[str, Any]]:
+        """Fetch an agent row by id. Returns None if absent."""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            SELECT agent_id, display_name, permission_tier,
+                   allowed_command_types, created_at, last_seen, active
+            FROM agent_registry
+            WHERE agent_id = ?
+            """,
+            (agent_id,),
+        )
+        row = cursor.fetchone()
+        conn.close()
+        if row is None:
+            return None
+        return {
+            "agent_id": row[0],
+            "display_name": row[1],
+            "permission_tier": row[2],
+            "allowed_command_types": json.loads(row[3]) if row[3] else [],
+            "created_at": row[4],
+            "last_seen": row[5],
+            "active": bool(row[6]),
+        }
+
+    def find_agent_by_api_key(self, plaintext_key: str) -> Optional[Dict[str, Any]]:
+        """Iterate active agents and return the one whose stored hash
+        verifies against `plaintext_key`. Iteration cost is O(N agents *
+        scrypt-N); acceptable for small N. Returns None on no match.
+
+        Constant-time comparison happens inside _verify_scrypt_hash; the
+        outer loop does NOT short-circuit on parse errors so timing does
+        not leak which entry was malformed.
+        """
+        if not plaintext_key:
+            return None
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            SELECT agent_id, display_name, api_key_hash, permission_tier,
+                   allowed_command_types, created_at, last_seen
+            FROM agent_registry
+            WHERE active = 1
+            """
+        )
+        rows = cursor.fetchall()
+        conn.close()
+
+        matched = None
+        for row in rows:
+            if _verify_scrypt_hash(plaintext_key, row[2]) and matched is None:
+                matched = {
+                    "agent_id": row[0],
+                    "display_name": row[1],
+                    "permission_tier": row[3],
+                    "allowed_command_types": json.loads(row[4]) if row[4] else [],
+                    "created_at": row[5],
+                    "last_seen": row[6],
+                }
+            # Loop continues even after match, to keep timing roughly
+            # uniform across the table. With only a handful of agents
+            # this overhead is negligible.
+        return matched
+
+    def update_agent_last_seen(self, agent_id: str) -> None:
+        """Touch the last_seen timestamp for `agent_id`. No-op if absent."""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        cursor.execute(
+            "UPDATE agent_registry SET last_seen = ? WHERE agent_id = ?",
+            (datetime.now().isoformat(), agent_id),
+        )
+        conn.commit()
+        conn.close()
 
     # ==================== CONTEXT TRACKING ====================
 

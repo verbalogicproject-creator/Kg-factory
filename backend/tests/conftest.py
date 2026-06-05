@@ -51,3 +51,21 @@ def client():
 def tmp_db_path():
     """Path to the seeded temp DB used for the session."""
     return _TMP_DB_PATH
+
+
+@pytest.fixture(scope="session")
+def bootstrap_key(client):
+    """Plaintext bootstrap key created by the startup hook against the
+    redirected temp BACKEND_DIR. Depends on `client` so the startup
+    hook has definitely run before this fixture is consumed.
+    """
+    key_path = Path(_TMP_DIR) / collaboration.BOOTSTRAP_KEY_FILENAME
+    if not key_path.exists():
+        pytest.skip(f"bootstrap key not present at {key_path}")
+    return key_path.read_text(encoding="utf-8").strip()
+
+
+@pytest.fixture
+def agent_headers(bootstrap_key):
+    """Request headers carrying the bootstrap agent key."""
+    return {"X-Agent-Key": bootstrap_key}

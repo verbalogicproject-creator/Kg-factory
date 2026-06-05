@@ -8,7 +8,7 @@ FastAPI application providing:
 - Command execution interface
 """
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
+from fastapi import Depends, FastAPI, WebSocket, WebSocketDisconnect, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
@@ -27,6 +27,7 @@ from collaboration import CollaborationManager
 import kg_intelligence as intelligence
 import provider_router
 import rag_studio
+from auth import verify_agent_key
 
 # Load environment variables
 load_dotenv()
@@ -62,6 +63,10 @@ app.add_middleware(
 
 # Initialize collaboration manager
 collab = CollaborationManager(DATABASE_PATH)
+
+# Expose the manager on app.state so FastAPI dependencies (auth.verify_agent_key)
+# can reach it without circular imports.
+app.state.collab = collab
 
 
 # ==================== PYDANTIC MODELS ====================
@@ -918,12 +923,17 @@ async def get_messages(limit: int = 50):
 
 
 @app.get("/api/messages/unread")
-async def get_unread_messages(recipient: str = "agent"):
+async def get_unread_messages(
+    recipient: str = "agent",
+    agent_id: str = Depends(verify_agent_key),
+):
     """Get unread messages addressed to a recipient.
 
     recipient="agent" (default) returns user-sent messages the agent has
     not yet acknowledged. recipient="user" returns agent-sent messages
     the UI has not yet displayed. Backed by CollaborationManager.get_unread_messages.
+
+    Requires X-Agent-Key header.
     """
     # CollaborationManager keys unread state by sender, where for_sender is
     # the *requesting* party. "agent" and "claude" are equivalent here
@@ -936,8 +946,14 @@ async def get_unread_messages(recipient: str = "agent"):
 
 
 @app.post("/api/messages/read")
-async def mark_messages_read(request: MarkMessagesReadRequest):
-    """Mark a list of message ids as read. Idempotent — re-marking is a no-op."""
+async def mark_messages_read(
+    request: MarkMessagesReadRequest,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Mark a list of message ids as read. Idempotent — re-marking is a no-op.
+
+    Requires X-Agent-Key header.
+    """
     try:
         if not request.message_ids:
             return {"marked_read": 0}
