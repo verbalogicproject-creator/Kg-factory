@@ -43,14 +43,17 @@ const ChatPanel: React.FC<ChatPanelProps> = ({ context, onHighlightNodes }) => {
     loadMessages();
     
     const ws = connectWebSocket((data: WebSocketMessage) => {
-      // Stage 5: the backend dual-emits a legacy bare-dict frame AND a
-      // versioned envelope frame for the same event during Stages 4-8.
-      // We prefer the envelope and ignore the legacy frame here. Stage 9
-      // retires the legacy emission entirely.
-      if (!isEventEnvelope(data) || data.event_type !== 'claude_response') {
+      // Stage 5+7: ignore legacy bare-dict frames AND ignore the legacy
+      // `claude_response` envelope — during Stage 7's dual-event-type
+      // transition the backend emits BOTH event types for the same
+      // logical chat. We accept only `agent_response` so each message
+      // appears exactly once in the UI. Stage 9 will retire the
+      // claude_response broadcast and (separately) the bare-dict frames.
+      if (!isEventEnvelope(data) || data.event_type !== 'agent_response') {
         return;
       }
       const payload = data.payload as {
+        agent_id?: string;
         message: string;
         highlight_nodes?: string[];
         action_required?: boolean;
@@ -61,6 +64,7 @@ const ChatPanel: React.FC<ChatPanelProps> = ({ context, onHighlightNodes }) => {
         message: payload.message,
         highlight_nodes: payload.highlight_nodes || [],
         timestamp: payload.timestamp || data.timestamp,
+        agent_id: payload.agent_id ?? null,
       };
       setMessages(prev => [...prev, newMessage]);
 

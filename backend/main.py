@@ -129,6 +129,16 @@ class ClaudeMessage(BaseModel):
     action_required: bool = False
 
 
+# Stage 7: provider-neutral alias for ClaudeMessage. Identical shape; the
+# distinction is route + auth (X-Agent-Key required on /api/chat/agent).
+# Once Stage 9 retires the claude_response / /api/chat/claude legacy pair,
+# this becomes the sole inbound chat-from-agent contract.
+class AgentMessage(BaseModel):
+    message: str
+    highlight_nodes: Optional[List[str]] = None
+    action_required: bool = False
+
+
 class NodePosition(BaseModel):
     node_id: str
     x: float
@@ -901,43 +911,114 @@ async def send_chat_message(message: ChatMessage):
         raise HTTPException(status_code=500, detail=str(e))
 
 
+async def _deliver_agent_chat(
+    agent_id: str,
+    message: str,
+    highlight_nodes: Optional[List[str]],
+    action_required: bool,
+) -> Dict[str, Any]:
+    """Shared handler for chat-from-agent messages.
+
+    Stage 7: both /api/chat/claude (legacy, unauth) and /api/chat/agent
+    (provider-neutral, X-Agent-Key required) funnel through here so the
+    persisted row and the broadcast envelopes are identical regardless of
+    route. We dual-emit BOTH event types during the transition:
+
+      * `claude_response` — legacy, existing consumers.
+      * `agent_response`  — provider-neutral, new consumers (and Stage 9's
+        survivor once `claude_response` is retired).
+
+    Each event type also dual-emits its legacy bare-dict frame alongside
+    the envelope, mirroring the Stage 4 pattern. So a single chat lands
+    four WebSocket frames during the transition window — Stage 9 collapses
+    this to one (agent_response envelope only).
+    """
+    msg = collab.add_message(
+        sender="claude",
+        message=message,
+        highlight_nodes=highlight_nodes,
+        action_required=action_required,
+        agent_id=agent_id,
+    )
+
+    base_payload = {
+        "agent_id": agent_id,
+        "message": msg["message"],
+        "highlight_nodes": msg["highlight_nodes"],
+        "action_required": msg["action_required"],
+        "timestamp": msg["timestamp"],
+    }
+
+    # Legacy event type — kept until Stage 9.
+    legacy_envelope = collab._emit_event("claude_response", base_payload)
+    await collab.broadcast_message({
+        "type": "claude_response",
+        "message": msg["message"],
+        "highlight_nodes": msg["highlight_nodes"],
+        "action_required": msg["action_required"],
+        "timestamp": msg["timestamp"],
+    })
+    await collab.broadcast_message(legacy_envelope)
+
+    # Provider-neutral event type — the survivor.
+    neutral_envelope = collab._emit_event("agent_response", base_payload)
+    await collab.broadcast_message({
+        "type": "agent_response",
+        "agent_id": agent_id,
+        "message": msg["message"],
+        "highlight_nodes": msg["highlight_nodes"],
+        "action_required": msg["action_required"],
+        "timestamp": msg["timestamp"],
+    })
+    await collab.broadcast_message(neutral_envelope)
+
+    return {
+        "message_id": msg["message_id"],
+        "agent_id": agent_id,
+        "status": "delivered",
+        "timestamp": msg["timestamp"],
+    }
+
+
 @app.post("/api/chat/claude")
 async def send_claude_message(message: ClaudeMessage):
-    """Send message from Claude to user"""
+    """Send message from Claude to user (legacy alias for /api/chat/agent).
+
+    Stage 7: unauth-friendly, routes through the shared helper with the
+    bootstrap "claude-legacy" identity so the persisted row gets an
+    agent_id like every other agent message. Stage 9 will deprecate this.
+    """
     try:
-        msg = collab.add_message(
-            sender="claude",
+        return await _deliver_agent_chat(
+            agent_id="claude-legacy",
             message=message.message,
             highlight_nodes=message.highlight_nodes,
-            action_required=message.action_required
+            action_required=message.action_required,
         )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
-        # Stage 4: dual-emit (legacy + envelope). Stage 7 will additionally
-        # emit "agent_response" alongside "claude_response" during the
-        # provider-neutral transition; Stage 9 retires the legacy frame.
-        envelope = collab._emit_event(
-            "claude_response",
-            {
-                "message": msg["message"],
-                "highlight_nodes": msg["highlight_nodes"],
-                "action_required": msg["action_required"],
-                "timestamp": msg["timestamp"],
-            },
+
+@app.post("/api/chat/agent")
+async def send_agent_message(
+    message: AgentMessage,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Send message from an agent to the user — provider-neutral.
+
+    Stage 7: requires X-Agent-Key. The verified agent_id is used as the
+    message's agent identity (so the persisted row reflects exactly who
+    posted it). Behaves identically to /api/chat/claude otherwise — the
+    shared `_deliver_agent_chat` helper handles row insert and the
+    dual event-type / dual-shape broadcast.
+    """
+    try:
+        return await _deliver_agent_chat(
+            agent_id=agent_id,
+            message=message.message,
+            highlight_nodes=message.highlight_nodes,
+            action_required=message.action_required,
         )
-        await collab.broadcast_message({
-            "type": "claude_response",
-            "message": msg["message"],
-            "highlight_nodes": msg["highlight_nodes"],
-            "action_required": msg["action_required"],
-            "timestamp": msg["timestamp"]
-        })
-        await collab.broadcast_message(envelope)
-
-        return {
-            "message_id": msg["message_id"],
-            "status": "delivered",
-            "timestamp": msg["timestamp"]
-        }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

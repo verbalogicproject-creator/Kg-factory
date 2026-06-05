@@ -136,18 +136,33 @@ def test_post_chat_dual_emits(client):
 
 
 def test_post_chat_claude_dual_emits(client):
+    """Stage 7 widened: /api/chat/claude now emits FOUR frames per call
+    during the dual-event-type transition — the legacy claude_response
+    pair (bare-dict + envelope) AND the new agent_response pair. We
+    assert both pairs arrived rather than relying on a fixed count.
+    """
     with client.websocket_connect("/ws/collaboration") as ws:
         _ = ws.receive_json()
         client.post(
             "/api/chat/claude",
             json={"message": "envelope-test-C", "highlight_nodes": ["n1"]},
         )
-        first = ws.receive_json()
-        second = ws.receive_json()
-        assert first["type"] == "claude_response"
-        assert second["event_type"] == "claude_response"
-        assert second["payload"]["message"] == "envelope-test-C"
-        assert second["payload"]["highlight_nodes"] == ["n1"]
+        frames = [ws.receive_json() for _ in range(4)]
+
+        claude_legacy = [f for f in frames if f.get("type") == "claude_response"]
+        claude_env = [f for f in frames if f.get("event_type") == "claude_response"]
+        agent_legacy = [f for f in frames if f.get("type") == "agent_response"]
+        agent_env = [f for f in frames if f.get("event_type") == "agent_response"]
+
+        assert len(claude_legacy) == 1
+        assert len(claude_env) == 1
+        assert len(agent_legacy) == 1
+        assert len(agent_env) == 1
+
+        assert claude_env[0]["payload"]["message"] == "envelope-test-C"
+        assert claude_env[0]["payload"]["highlight_nodes"] == ["n1"]
+        assert agent_env[0]["payload"]["message"] == "envelope-test-C"
+        assert agent_env[0]["payload"]["agent_id"] == "claude-legacy"
 
 
 # ─── GET /api/events ─────────────────────────────────────────────────

@@ -719,9 +719,18 @@ class CollaborationManager:
         sender: str,
         message: str,
         highlight_nodes: Optional[List[str]] = None,
-        action_required: bool = False
+        action_required: bool = False,
+        agent_id: Optional[str] = None,
+        event_id: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Add a message to the collaboration chat"""
+        """Add a message to the collaboration chat.
+
+        Stage 7: `agent_id` lets callers attach the agent identity that produced
+        the message (e.g. "claude-legacy" for /api/chat/claude, the verified
+        caller for /api/chat/agent). `event_id` is the envelope event_id when
+        the message is broadcast in the same operation — useful for replay
+        cross-reference. Both default to NULL for compatibility.
+        """
         conn = sqlite3.connect(self.db_path)
         cursor = conn.cursor()
 
@@ -729,15 +738,18 @@ class CollaborationManager:
 
         cursor.execute("""
             INSERT INTO collaboration_messages
-            (sender, message, highlight_nodes, action_required, timestamp, read)
-            VALUES (?, ?, ?, ?, ?, ?)
+            (sender, message, highlight_nodes, action_required, timestamp,
+             read, agent_id, event_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             sender,
             message,
             json.dumps(highlight_nodes) if highlight_nodes else None,
             action_required,
             timestamp,
-            False
+            False,
+            agent_id,
+            event_id,
         ))
 
         message_id = cursor.lastrowid
@@ -750,7 +762,8 @@ class CollaborationManager:
             "message": message,
             "highlight_nodes": highlight_nodes or [],
             "action_required": action_required,
-            "timestamp": timestamp
+            "timestamp": timestamp,
+            "agent_id": agent_id,
         }
 
     def get_unread_messages(self, for_sender: str = "claude") -> List[Dict[str, Any]]:

@@ -66,6 +66,21 @@ export interface ApiMessage {
   message: string;
   highlight_nodes?: string[];
   timestamp: string;
+  agent_id?: string | null;
+}
+
+// ─── SAG provider-neutral chat message (Stage 7) ────────────────────────
+// `AgentMessage` is the wire-shape carried by both the new `agent_response`
+// envelope and (during the dual-event transition) the legacy `claude_response`
+// envelope. Backends fill `agent_id` from the verified X-Agent-Key on
+// /api/chat/agent, or with "claude-legacy" on the legacy /api/chat/claude
+// route. Stage 9 retires the claude_response form.
+export interface AgentMessage {
+  agent_id: string;
+  message: string;
+  highlight_nodes: string[];
+  action_required: boolean;
+  timestamp: string;
 }
 
 export interface AppContext {

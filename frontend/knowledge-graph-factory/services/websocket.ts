@@ -21,6 +21,18 @@ export type LegacyServerMessage =
       timestamp: string;
     }
   | {
+      // Stage 7: provider-neutral alias for claude_response. Same shape
+      // plus an explicit agent_id. The backend dual-emits both during the
+      // transition; consumers should prefer this and Stage 9 will retire
+      // the claude_response variant.
+      type: 'agent_response';
+      agent_id: string;
+      message: string;
+      highlight_nodes?: string[];
+      action_required?: boolean;
+      timestamp: string;
+    }
+  | {
       type: 'database_updated';
       changes: unknown[];
       reload_required: boolean;
