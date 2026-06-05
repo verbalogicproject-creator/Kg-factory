@@ -209,6 +209,17 @@ const Layout: React.FC = () => {
       .catch((error) => console.error('Failed to load SAG profiles:', error));
   }, []);
 
+  // Escape-to-close for the chat sheet — defensive UX against mobile
+  // browsers where the URL bar may occlude the corner X button.
+  useEffect(() => {
+    if (!isChatOpen) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsChatOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isChatOpen]);
+
   useEffect(() => {
     const activeRun = pipelineRuns.find((run) => run.status === 'queued' || run.status === 'running');
     if (!activeRun || !activeRagProject) {
@@ -634,14 +645,31 @@ const Layout: React.FC = () => {
         <span>Command</span>
       </button>
 
+      {/* Backdrop — tap-to-close. Sits behind the sheet (z-index 44) so the
+          sheet (z-index 45) stays interactive. Mobile-defensive: even if
+          the URL bar covers the corner X button, tapping the visible
+          canvas area above the chat dismisses it. */}
+      {isChatOpen && (
+        <div
+          className="kg-command-backdrop"
+          onClick={() => setIsChatOpen(false)}
+          aria-hidden="true"
+        />
+      )}
       <section className={`kg-command-sheet ${isChatOpen ? 'kg-command-sheet--open' : ''}`} aria-label="Assistant chat">
         <div className="kg-command-header">
           <div>
             <p className="kg-kicker">Command sheet</p>
             <h2>Assistant</h2>
           </div>
-          <button type="button" onClick={() => setIsChatOpen(false)} aria-label="Close command chat">
+          <button
+            type="button"
+            className="kg-command-close"
+            onClick={() => setIsChatOpen(false)}
+            aria-label="Close command chat"
+          >
             <XIcon aria-hidden="true" />
+            <span>Close</span>
           </button>
         </div>
         <ChatPanel context={context} onHighlightNodes={setHighlightNodes} />

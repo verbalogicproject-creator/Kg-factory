@@ -1155,6 +1155,41 @@ textarea {
   height: 18px;
 }
 
+/* Stage-6 follow-up: clearer close affordance — adds text next to the X
+   so the button is recognizable even when the corner is partially
+   occluded by mobile browser chrome. */
+.kg-command-header .kg-command-close {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  min-height: 44px;
+  padding: 0 14px;
+  background: rgba(244, 67, 54, 0.16);
+  color: #fff;
+  border: 1px solid rgba(244, 67, 54, 0.4);
+  border-radius: 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.kg-command-header .kg-command-close:hover,
+.kg-command-header .kg-command-close:focus-visible {
+  background: rgba(244, 67, 54, 0.28);
+  outline: none;
+}
+
+/* Backdrop behind the open chat sheet — tap anywhere outside the sheet
+   to close. Slightly dimmed so the user can still see the canvas. */
+.kg-command-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 44;
+  background: rgba(8, 12, 18, 0.45);
+  backdrop-filter: blur(1px);
+  cursor: pointer;
+}
+
 .kg-command-sheet .flex {
   display: flex;
 }
