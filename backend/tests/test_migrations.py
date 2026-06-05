@@ -47,13 +47,29 @@ CONTEXT_NEW_COLUMNS = (
 def fresh_manager(tmp_path, monkeypatch):
     """A CollaborationManager pointed at a fresh seeded DB, with the
     bootstrap key file redirected into tmp_path so the test does not
-    write to the backend dir."""
+    write to the backend dir.
+
+    The seed may carry a `claude-legacy` row in agent_registry if a real
+    backend session ran against master-kg.db; we wipe it here so the
+    bootstrap path actually fires under test.
+    """
     seed = BACKEND_DIR / "master-kg.db"
     db_path = tmp_path / "migration-test.db"
     if seed.exists():
         shutil.copy(seed, db_path)
     else:
         db_path.touch()
+
+    # Wipe any pre-existing bootstrap state from the seed copy.
+    conn = sqlite3.connect(str(db_path))
+    cur = conn.cursor()
+    cur.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='agent_registry'"
+    )
+    if cur.fetchone():
+        cur.execute("DELETE FROM agent_registry")
+        conn.commit()
+    conn.close()
 
     # Redirect the bootstrap key file into tmp_path
     monkeypatch.setattr("collaboration.BACKEND_DIR", tmp_path)

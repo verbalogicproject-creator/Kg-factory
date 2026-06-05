@@ -1,11 +1,40 @@
 
-import type { ApiMessage } from '../types';
+import type { ApiMessage, EventEnvelope } from '../types';
 
-export interface WebSocketMessage {
-  type: 'claude_response' | 'user_join' | 'user_leave';
-  message: string;
-  highlight_nodes?: string[];
-}
+// ─── SAG WebSocket message types (Stage 4 widened) ──────────────────────
+// Backend dual-emits during the transition: a legacy bare-dict frame
+// discriminated on `type`, AND a versioned envelope frame discriminated
+// on `event_type`. Both shapes flow through the same WS connection, so
+// the discriminated union below covers both. Stage 5 starts narrowing
+// existing consumers to read `EventEnvelope` exclusively; Stage 9 drops
+// the legacy variants.
+
+export type LegacyServerMessage =
+  | { type: 'context'; context: Record<string, unknown> }
+  | { type: 'context_updated'; context: Record<string, unknown> }
+  | { type: 'user_message'; message: Record<string, unknown> }
+  | {
+      type: 'claude_response';
+      message: string;
+      highlight_nodes?: string[];
+      action_required?: boolean;
+      timestamp: string;
+    }
+  | {
+      type: 'database_updated';
+      changes: unknown[];
+      reload_required: boolean;
+    };
+
+export type WebSocketMessage = LegacyServerMessage | EventEnvelope;
+
+// Type-guard for callers that want to branch on envelope vs legacy.
+// Use: `if (isEventEnvelope(data)) { /* read data.payload */ }`.
+export const isEventEnvelope = (
+  data: WebSocketMessage,
+): data is EventEnvelope =>
+  typeof (data as EventEnvelope).event_type === 'string' &&
+  typeof (data as EventEnvelope).sequence === 'number';
 
 export const connectWebSocket = (onMessage: (data: WebSocketMessage) => void): WebSocket => {
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';

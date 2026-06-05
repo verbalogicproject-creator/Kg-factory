@@ -827,11 +827,18 @@ async def update_context(context: ContextUpdate):
             active_profile=context.active_profile,
         )
 
-        # Broadcast context update to WebSocket clients
+        # Stage 4: dual-emit. Legacy bare-dict frame (Stage 9 removes this);
+        # versioned envelope frame for consumers narrowed in Stage 5+.
+        envelope = collab._emit_event(
+            "context_updated",
+            {"context": updated},
+            active_profile=context.active_profile,
+        )
         await collab.broadcast_message({
             "type": "context_updated",
-            "context": updated
+            "context": updated,
         })
+        await collab.broadcast_message(envelope)
 
         return updated
     except Exception as e:
@@ -867,11 +874,18 @@ async def send_chat_message(message: ChatMessage):
             highlight_nodes=[]
         )
 
-        # Broadcast to WebSocket clients
+        # Stage 4: dual-emit. Legacy bare-dict frame (Stage 9 removes);
+        # versioned envelope frame for consumers narrowed in Stage 5+.
+        envelope = collab._emit_event(
+            "user_message",
+            {"message": msg},
+            active_profile=(message.context or {}).get("active_profile"),
+        )
         await collab.broadcast_message({
             "type": "user_message",
             "message": msg
         })
+        await collab.broadcast_message(envelope)
 
         return {
             "message_id": msg["message_id"],
@@ -893,7 +907,18 @@ async def send_claude_message(message: ClaudeMessage):
             action_required=message.action_required
         )
 
-        # Broadcast to WebSocket clients
+        # Stage 4: dual-emit (legacy + envelope). Stage 7 will additionally
+        # emit "agent_response" alongside "claude_response" during the
+        # provider-neutral transition; Stage 9 retires the legacy frame.
+        envelope = collab._emit_event(
+            "claude_response",
+            {
+                "message": msg["message"],
+                "highlight_nodes": msg["highlight_nodes"],
+                "action_required": msg["action_required"],
+                "timestamp": msg["timestamp"],
+            },
+        )
         await collab.broadcast_message({
             "type": "claude_response",
             "message": msg["message"],
@@ -901,6 +926,7 @@ async def send_claude_message(message: ClaudeMessage):
             "action_required": msg["action_required"],
             "timestamp": msg["timestamp"]
         })
+        await collab.broadcast_message(envelope)
 
         return {
             "message_id": msg["message_id"],
@@ -963,6 +989,31 @@ async def mark_messages_read(
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@app.get("/api/events")
+async def get_events(
+    since_sequence: int = 0,
+    limit: int = 100,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Catch-up: return envelope events with sequence > since_sequence,
+    ordered oldest-first.
+
+    Auth: X-Agent-Key required. Events expose strictly more data than
+    the unread message queue (full envelope log incl. context changes
+    and mutation history), so they inherit the same auth floor as the
+    Stage 3 endpoints. If a future replay UI needs frontend access,
+    revisit with a session-token or pass-through auth flow.
+    """
+    try:
+        return {
+            "events": collab.get_events_since(
+                since_sequence=since_sequence, limit=limit
+            )
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @app.post("/api/command")
 async def execute_command(command: CommandRequest):
     """Execute command from Claude"""
@@ -996,13 +1047,24 @@ async def execute_command(command: CommandRequest):
             str(result)
         )
 
-        # Broadcast update to WebSocket clients
+        # Stage 4: dual-emit on success only (failures don't broadcast).
+        # Note: Stage 8 will rewrite this entire endpoint to insert as
+        # `pending` + emit `command_proposed`, so the envelope here is
+        # transitional. Stage 8 also introduces `command_executed`.
         if result["success"]:
+            envelope = collab._emit_event(
+                "database_updated",
+                {
+                    "changes": result.get("changes", []),
+                    "reload_required": True,
+                },
+            )
             await collab.broadcast_message({
                 "type": "database_updated",
                 "changes": result.get("changes", []),
                 "reload_required": True
             })
+            await collab.broadcast_message(envelope)
 
         return result
     except Exception as e:

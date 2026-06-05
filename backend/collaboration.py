@@ -14,6 +14,7 @@ import hashlib
 import json
 import secrets
 import sqlite3
+import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -25,6 +26,11 @@ BACKEND_DIR = Path(__file__).resolve().parent
 
 # Schema version stamped into every event envelope.
 SAG_SCHEMA_VERSION = "v1"
+
+# Session id minted at module import (i.e. once per backend process).
+# Persisted onto every collaboration_events row so a future replay UI
+# can group events by session without schema changes.
+SAG_SESSION_ID = str(uuid.uuid4())
 
 # Permission tiers an agent may hold.
 SAG_PERMISSION_TIERS = ("read_only", "suggest_only", "propose_only")
@@ -468,6 +474,101 @@ class CollaborationManager:
         )
         conn.commit()
         conn.close()
+
+    # ==================== EVENT ENVELOPE ====================
+
+    def _emit_event(
+        self,
+        event_type: str,
+        payload: Dict[str, Any],
+        active_profile: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Append a versioned envelope event to collaboration_events and
+        return the envelope dict. Sequence allocation is `MAX(sequence)+1`
+        in the same connection — single-writer safe; SQLite serializes
+        writes so concurrent FastAPI requests will not collide.
+
+        The returned dict IS the envelope frame that should be broadcast
+        and returned from /api/events catch-up calls.
+        """
+        event_id = str(uuid.uuid4())
+        timestamp = datetime.now().isoformat()
+
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT COALESCE(MAX(sequence), 0) + 1 FROM collaboration_events"
+        )
+        sequence = cursor.fetchone()[0]
+
+        cursor.execute(
+            """
+            INSERT INTO collaboration_events
+            (event_id, event_type, sequence, schema_version, session_id,
+             timestamp, active_profile, payload)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                event_id,
+                event_type,
+                sequence,
+                SAG_SCHEMA_VERSION,
+                SAG_SESSION_ID,
+                timestamp,
+                active_profile,
+                json.dumps(payload),
+            ),
+        )
+        conn.commit()
+        conn.close()
+
+        return {
+            "event_id": event_id,
+            "event_type": event_type,
+            "sequence": sequence,
+            "schema_version": SAG_SCHEMA_VERSION,
+            "session_id": SAG_SESSION_ID,
+            "timestamp": timestamp,
+            "active_profile": active_profile,
+            "payload": payload,
+        }
+
+    def get_events_since(
+        self,
+        since_sequence: int = 0,
+        limit: int = 100,
+    ) -> List[Dict[str, Any]]:
+        """Return envelope events with sequence > since_sequence, ordered
+        oldest-first. Used by agents for catch-up after a disconnect.
+        """
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            SELECT event_id, event_type, sequence, schema_version, session_id,
+                   timestamp, active_profile, payload
+            FROM collaboration_events
+            WHERE sequence > ?
+            ORDER BY sequence ASC
+            LIMIT ?
+            """,
+            (since_sequence, limit),
+        )
+        rows = cursor.fetchall()
+        conn.close()
+        return [
+            {
+                "event_id": r[0],
+                "event_type": r[1],
+                "sequence": r[2],
+                "schema_version": r[3],
+                "session_id": r[4],
+                "timestamp": r[5],
+                "active_profile": r[6],
+                "payload": json.loads(r[7]) if r[7] else {},
+            }
+            for r in rows
+        ]
 
     # ==================== CONTEXT TRACKING ====================
 

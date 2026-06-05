@@ -1,4 +1,26 @@
 
+// ─── SAG event envelope (Stage 4) ───────────────────────────────────────
+// Every SAG-aware WebSocket broadcast (and every GET /api/events row) is
+// wrapped in this envelope. Discriminate on `event_type` (envelope) vs
+// the legacy `type` field still emitted during the dual-emit transition.
+// Stage 5 narrows frontend consumers to this shape; Stage 9 retires the
+// legacy frames.
+export interface EventEnvelope<TPayload = Record<string, unknown>> {
+  event_id: string;
+  event_type: string;
+  sequence: number;
+  schema_version: string;
+  session_id: string;
+  timestamp: string;
+  active_profile: string | null;
+  payload: TPayload;
+}
+
+export interface EventsResponse {
+  events: EventEnvelope[];
+}
+
+
 export interface ApiNode {
   id: string;
   type: string;

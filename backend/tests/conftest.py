@@ -25,6 +25,24 @@ if _SEED_DB.exists():
 else:
     _TMP_DB_PATH.touch()
 
+# The seed DB may have been written-to by a real backend session (Stage 1
+# bootstrap leaves a claude-legacy row in agent_registry on first launch).
+# Clear that table on the test copy so the conftest startup hook re-runs
+# the bootstrap path and a fresh key file lands at the redirected
+# BACKEND_DIR. Without this, every test that depends on the bootstrap
+# key fixture would skip.
+import sqlite3 as _sq
+
+_seed_conn = _sq.connect(str(_TMP_DB_PATH))
+_seed_cur = _seed_conn.cursor()
+_seed_cur.execute(
+    "SELECT name FROM sqlite_master WHERE type='table' AND name='agent_registry'"
+)
+if _seed_cur.fetchone():
+    _seed_cur.execute("DELETE FROM agent_registry")
+    _seed_conn.commit()
+_seed_conn.close()
+
 os.environ["DATABASE_PATH"] = str(_TMP_DB_PATH)
 
 sys.path.insert(0, str(BACKEND_DIR))
