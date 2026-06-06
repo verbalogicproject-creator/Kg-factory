@@ -29,6 +29,11 @@ import type {
 
 interface ClaudeControlsPanelProps {
   agentKey?: string;
+  /** When set, the panel renders a paste-key fallback inline whenever
+   * agentKey is missing or auth fails. Solves the mobile-UX gotcha
+   * where the right-sheet covers the header input the user would
+   * otherwise need to reach. */
+  onAgentKeyChange?: (key: string) => void;
 }
 
 const TIER_LABELS: Record<TierName, string> = {
@@ -51,13 +56,17 @@ const POLICY_HINT: Record<TierPolicy, string> = {
   block:   'Rejected with 403; no action runs',
 };
 
-const ClaudeControlsPanel: React.FC<ClaudeControlsPanelProps> = ({ agentKey }) => {
+const ClaudeControlsPanel: React.FC<ClaudeControlsPanelProps> = ({
+  agentKey,
+  onAgentKeyChange,
+}) => {
   const [snap, setSnap] = useState<SnapshotResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [auditFilter, setAuditFilter] = useState('');
   const [bucketInput, setBucketInput] = useState('');
   const [refillInput, setRefillInput] = useState('');
+  const [pendingKey, setPendingKey] = useState('');
 
   const refresh = useCallback(async () => {
     if (!agentKey) {
@@ -136,9 +145,43 @@ const ClaudeControlsPanel: React.FC<ClaudeControlsPanelProps> = ({ agentKey }) =
   };
 
   if (!snap) {
+    // Mobile-friendly fallback: paste-key input inline when auth is the
+    // blocker. Avoids the right-sheet-covers-header-input chicken-and-egg
+    // problem on narrow viewports.
+    const needsKey = !agentKey && onAgentKeyChange;
     return (
       <div className="kg-controls-panel kg-controls-empty">
         {error ? <p className="kg-controls-error">{error}</p> : <p>Loading…</p>}
+        {needsKey && (
+          <form
+            className="kg-controls-key-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const trimmed = pendingKey.trim();
+              if (trimmed) onAgentKeyChange?.(trimmed);
+            }}
+          >
+            <label className="kg-controls-hint">
+              Paste your SAG bootstrap key (from{' '}
+              <code>backend/.sag-bootstrap-key</code>):
+            </label>
+            <input
+              type="password"
+              className="kg-agent-key-input kg-controls-key-input"
+              placeholder="agent key…"
+              value={pendingKey}
+              onChange={(e) => setPendingKey(e.target.value)}
+              autoComplete="off"
+            />
+            <button
+              type="submit"
+              className="kg-controls-apply"
+              disabled={!pendingKey.trim()}
+            >
+              Save & load
+            </button>
+          </form>
+        )}
       </div>
     );
   }

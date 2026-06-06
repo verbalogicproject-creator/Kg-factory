@@ -837,7 +837,10 @@ const Layout: React.FC = () => {
               ×
             </button>
           </header>
-          <ClaudeControlsPanel agentKey={sagAgentKey || undefined} />
+          <ClaudeControlsPanel
+            agentKey={sagAgentKey || undefined}
+            onAgentKeyChange={persistAgentKey}
+          />
         </aside>
       )}
     </main>

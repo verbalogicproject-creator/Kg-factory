@@ -1963,3 +1963,18 @@ textarea {
 .kg-controls-audit-action { color: #b9caff; }
 .kg-controls-audit-target { color: #d6d9e2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kg-controls-audit-result { color: #aab3c5; }
+
+/* Stage 10b: in-panel paste-key fallback (mobile UX rescue) */
+.kg-controls-key-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  padding: 0.75rem;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+}
+.kg-controls-key-input {
+  width: 100%;
+}
