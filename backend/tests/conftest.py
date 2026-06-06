@@ -93,3 +93,218 @@ def bootstrap_key(client):
 def agent_headers(bootstrap_key):
     """Request headers carrying the bootstrap agent key."""
     return {"X-Agent-Key": bootstrap_key}
+
+
+# ════════════════════════════════════════════════════════════════════
+# Commit 2 additions — Postgres + embedding + backend_mode scaffold
+# (kept additive so the 139 SAG tests above remain green)
+# ════════════════════════════════════════════════════════════════════
+
+import hashlib  # noqa: E402
+import json  # noqa: E402
+
+_PG_HOST = os.getenv("PG_TEST_HOST", "127.0.0.1")
+_PG_PORT = int(os.getenv("PG_TEST_PORT", "5433"))
+_PG_USER = os.getenv("PG_TEST_USER", "postgres")
+_PG_ADMIN_DB = "postgres"
+_PG_ADMIN_URL = f"postgresql://{_PG_USER}@{_PG_HOST}:{_PG_PORT}/{_PG_ADMIN_DB}"
+
+
+@pytest.fixture(scope="session")
+def monkeysession():
+    """Session-scoped MonkeyPatch. The built-in `monkeypatch` is function-
+    scoped which would tear down our patches before downstream fixtures
+    finish using them.
+    """
+    mp = pytest.MonkeyPatch()
+    yield mp
+    mp.undo()
+
+
+def _postgres_available() -> tuple[bool, str]:
+    """Return (ok, diagnostic). Does NOT raise — call from skip checks."""
+    try:
+        import psycopg  # type: ignore
+    except ImportError as e:
+        return False, f"psycopg not installed: {e}"
+    try:
+        conn = psycopg.connect(_PG_ADMIN_URL, connect_timeout=2)
+        conn.close()
+        return True, "ok"
+    except Exception as e:
+        return False, (
+            f"Postgres unreachable at {_PG_HOST}:{_PG_PORT} ({e.__class__.__name__}). "
+            f"Start the Ubuntu chroot cluster — see docs/plans/termux-postgres-install.md."
+        )
+
+
+@pytest.fixture(scope="session")
+def tmp_postgres():
+    """Provision a fresh per-session Postgres database with the pgvector
+    extension preloaded. Skips the test if Postgres isn't reachable on
+    127.0.0.1:5433 (Ubuntu proot-distro target from PREREQ-B).
+
+    Yields a `postgresql://...` URL safe to pass into psycopg/SQLAlchemy.
+
+    Cleanup: drops the test database on session teardown.
+    """
+    ok, diag = _postgres_available()
+    if not ok:
+        pytest.skip(diag)
+
+    import psycopg  # noqa: E402
+
+    # Per-session unique DB name (avoid collision with concurrent pytest
+    # sessions on the same cluster — e.g. CI matrix or watch-mode reruns).
+    test_dbname = f"kgf_test_pytest_{os.getpid()}"
+
+    admin = psycopg.connect(_PG_ADMIN_URL, autocommit=True)
+    try:
+        with admin.cursor() as cur:
+            # Defensive: drop if a previous session leaked it.
+            cur.execute(f'DROP DATABASE IF EXISTS "{test_dbname}";')
+            cur.execute(f'CREATE DATABASE "{test_dbname}";')
+    finally:
+        admin.close()
+
+    test_url = f"postgresql://{_PG_USER}@{_PG_HOST}:{_PG_PORT}/{test_dbname}"
+
+    # Load pgvector on the fresh DB. CREATE EXTENSION must run in the
+    # target database; not in postgres-admin.
+    conn = psycopg.connect(test_url, autocommit=True)
+    try:
+        with conn.cursor() as cur:
+            cur.execute("CREATE EXTENSION IF NOT EXISTS vector;")
+    finally:
+        conn.close()
+
+    yield test_url
+
+    # Teardown — drop the test DB. Skip on failure (a leftover DB is
+    # less harmful than masking a real teardown bug).
+    try:
+        admin = psycopg.connect(_PG_ADMIN_URL, autocommit=True)
+        with admin.cursor() as cur:
+            cur.execute(f'DROP DATABASE IF EXISTS "{test_dbname}";')
+        admin.close()
+    except Exception:
+        pass
+
+
+# Disk cache for the embed_provider_stub — shared across pytest sessions.
+# Keyed by sha256(text); ONNX MiniLM is deterministic so cross-session hits
+# are bit-exact reusable.
+_EMBED_CACHE_DIR = Path.home() / ".cache" / "kg-factory"
+_EMBED_CACHE_FILE = _EMBED_CACHE_DIR / "minilm-embed-cache.json"
+
+
+@pytest.fixture(scope="session")
+def embed_provider_stub(monkeysession):
+    """Real ONNX MiniLM with session-scoped model load + disk-backed cache.
+
+    - First time a text is embedded this session: ONNX inference, ~50ms.
+    - Repeat in same session: dict lookup, microseconds.
+    - Across sessions: disk cache hits, no inference needed.
+
+    Skips if the ONNX MiniLM model files aren't on disk (no fallback to
+    HashEmbeddingProvider — tests that opt into this fixture want real
+    embedding semantics; if you want noise, use a different fixture).
+
+    Monkeypatches `provider_router.get_embedding_provider()` to return
+    a thin wrapper that intercepts `embed()` for caching.
+    """
+    try:
+        import provider_router  # noqa: E402
+    except ImportError as e:
+        pytest.skip(f"provider_router import failed: {e}")
+
+    # Find an OnnxEmbeddingProvider already in the registry (built by
+    # provider_router.build_embedding_providers() at module load).
+    providers = provider_router.embedding_providers()
+    onnx_provider = next(
+        (
+            p for p in providers.values()
+            if isinstance(p, provider_router.OnnxEmbeddingProvider)
+        ),
+        None,
+    )
+    if onnx_provider is None:
+        pytest.skip(
+            "No OnnxEmbeddingProvider available — install ONNX model files "
+            "or remove the embed_provider_stub dependency from this test."
+        )
+
+    # Disk cache load
+    _EMBED_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    cache: dict[str, list[float]] = {}
+    if _EMBED_CACHE_FILE.exists():
+        try:
+            cache = json.loads(_EMBED_CACHE_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            cache = {}
+
+    def cached_embed(texts, purpose: str = "document"):
+        out = []
+        misses = []
+        miss_idx = []
+        for i, t in enumerate(texts):
+            h = hashlib.sha256(t.encode("utf-8")).hexdigest()
+            if h in cache:
+                out.append(cache[h])
+            else:
+                out.append(None)
+                misses.append(t)
+                miss_idx.append((i, h))
+        if misses:
+            fresh = onnx_provider.embed(misses, purpose=purpose)
+            for (i, h), vec in zip(miss_idx, fresh):
+                vec_list = list(vec) if not isinstance(vec, list) else vec
+                cache[h] = vec_list
+                out[i] = vec_list
+        return out
+
+    # Wrap the existing provider so .embed() routes through our cache,
+    # but everything else (dim, name, etc.) is unchanged.
+    class _CachedProvider:
+        def __init__(self, inner):
+            self._inner = inner
+
+        def __getattr__(self, name):
+            return getattr(self._inner, name)
+
+        def embed(self, texts, purpose: str = "document"):
+            return cached_embed(texts, purpose=purpose)
+
+        def embed_one(self, text, purpose: str = "document"):
+            return cached_embed([text], purpose=purpose)[0]
+
+    wrapped = _CachedProvider(onnx_provider)
+
+    # Patch the getter to return our wrapper regardless of provider_id.
+    monkeysession.setattr(
+        provider_router, "get_embedding_provider", lambda provider_id=None: wrapped
+    )
+
+    yield wrapped
+
+    # Persist cache for next session.
+    try:
+        _EMBED_CACHE_FILE.write_text(json.dumps(cache), encoding="utf-8")
+    except Exception:
+        pass
+
+
+@pytest.fixture(params=["sqlite", "postgres", "dual"])
+def backend_mode(request, monkeypatch, tmp_postgres):
+    """Parametrized fixture: a test that consumes this runs 3x — once
+    per persistence backend mode. Most tests should NOT consume this;
+    only the parity / dual-read tests in Commits 4–6 will.
+
+    Sets KG_PERSISTENCE_BACKEND for the test scope. For postgres/dual
+    modes, also points DATABASE_URL at the session test DB.
+    """
+    mode = request.param
+    monkeypatch.setenv("KG_PERSISTENCE_BACKEND", mode)
+    if mode in ("postgres", "dual"):
+        monkeypatch.setenv("DATABASE_URL", tmp_postgres)
+    return mode
