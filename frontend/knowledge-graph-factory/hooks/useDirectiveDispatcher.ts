@@ -124,6 +124,20 @@ export function useDirectiveDispatcher(
           actedSelector = '.react-flow';
           break;
         }
+        case 'scroll_page': {
+          // Page-level scroll (Stage 10a+). Useful for surfaces like the
+          // Build pipeline where the canvas isn't the focal element and
+          // the agent wants to walk the user through stacked sections.
+          const direction = String(params.direction ?? 'down');
+          const amount = typeof params.amount === 'number'
+            ? params.amount
+            : Math.floor(window.innerHeight * 0.7);
+          const delta = direction === 'up' ? -amount : amount;
+          window.scrollBy({ top: delta, behavior: 'smooth' });
+          // No element-level flash — page-level scroll is its own cue.
+          actedSelector = null;
+          break;
+        }
 
         // ─── Tier 2 — selection ────────────────────────────────────
         case 'select_nodes': {

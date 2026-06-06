@@ -1430,10 +1430,11 @@ async def get_audit_log(
 # runtime config, not file edits.
 
 _UI_DIRECTIVE_TIERS: Dict[str, str] = {
-    # Tier 1 — read-only canvas navigation
+    # Tier 1 — read-only navigation (canvas + page)
     "scroll_to_node":        "read_only_nav",
     "fit_view":              "read_only_nav",
     "center_on_selection":   "read_only_nav",
+    "scroll_page":           "read_only_nav",  # Stage 10a+ page scroll
     # Tier 2 — selection manipulation
     "select_nodes":          "selection",
     "add_to_selection":      "selection",
@@ -1458,6 +1459,12 @@ _UI_DIRECTIVE_TIER_DEFAULTS: Dict[str, str] = {
     "view_shift":      "block",  # 10b unlocks
 }
 
+# Stage 10a+ (proto-10b): runtime in-process overrides. Stage 10b will
+# persist this in sag_runtime_config + expose a config-panel UI; for
+# Checkpoint C / AI-less dogfood we just need the override surface so
+# Tier 4 can be flipped to auto without restarting.
+_UI_DIRECTIVE_TIER_OVERRIDES: Dict[str, str] = {}
+
 
 def _directive_tier(directive_type: str) -> Optional[str]:
     return _UI_DIRECTIVE_TIERS.get(directive_type)
@@ -1466,10 +1473,55 @@ def _directive_tier(directive_type: str) -> Optional[str]:
 def _directive_policy(tier: str) -> str:
     """Resolve the effective auto|approve|block policy for a tier.
 
-    Stage 10a returns the hardcoded defaults. Stage 10b will overlay
-    runtime overrides from a sag_runtime_config table here.
+    Override map (in-memory) wins over the hardcoded defaults. Stage 10b
+    will persist overrides to a sag_runtime_config table.
     """
+    if tier in _UI_DIRECTIVE_TIER_OVERRIDES:
+        return _UI_DIRECTIVE_TIER_OVERRIDES[tier]
     return _UI_DIRECTIVE_TIER_DEFAULTS.get(tier, "block")
+
+
+class TierPolicyRequest(BaseModel):
+    tier: str
+    policy: str  # "auto" | "approve" | "block"
+
+
+@app.post("/api/agent/ui/tier-policy")
+async def set_tier_policy(
+    request: TierPolicyRequest,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Stage 10a+ proto-10b: override the tier auto|approve|block policy.
+
+    This is the backend hook the Claude Controls panel (Stage 10b) will
+    drive. Surfacing it now lets us validate the override mechanism
+    (and unlock Tier 4 ahead of UI work) during Checkpoint C.
+    """
+    if request.tier not in _UI_DIRECTIVE_TIER_DEFAULTS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"unknown tier {request.tier!r}",
+        )
+    if request.policy not in ("auto", "approve", "block"):
+        raise HTTPException(
+            status_code=400,
+            detail=f"policy must be auto|approve|block, got {request.policy!r}",
+        )
+    _UI_DIRECTIVE_TIER_OVERRIDES[request.tier] = request.policy
+    collab.write_audit(
+        agent_id=agent_id,
+        action="tier_policy",
+        target=request.tier,
+        request_payload={"tier": request.tier, "policy": request.policy},
+        result="updated",
+        result_detail=f"override map size={len(_UI_DIRECTIVE_TIER_OVERRIDES)}",
+    )
+    return {
+        "tier": request.tier,
+        "policy": request.policy,
+        "active_overrides": dict(_UI_DIRECTIVE_TIER_OVERRIDES),
+        "defaults": dict(_UI_DIRECTIVE_TIER_DEFAULTS),
+    }
 
 
 @app.get("/api/agent/ui/state")

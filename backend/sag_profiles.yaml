@@ -36,6 +36,7 @@ profiles:
       - scroll_to_node
       - fit_view
       - center_on_selection
+      - scroll_page
       - select_nodes
       - add_to_selection
       - clear_selection

@@ -265,6 +265,63 @@ def test_blocked_writes_audit(client, agent_headers, tmp_db_path):
 # ─── state read ──────────────────────────────────────────────────────
 
 
+def test_scroll_page_auto_dispatches(client, agent_headers):
+    """Stage 10a+: 15th directive — page-level scroll. Tier 1 read-only."""
+    resp = client.post(
+        "/api/agent/ui",
+        json={"directive_type": "scroll_page", "params": {"direction": "down"}},
+        headers=agent_headers,
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["tier"] == "read_only_nav"
+    assert body["policy"] == "auto"
+
+
+def test_tier_policy_override_unlocks_view_shift(client, agent_headers):
+    """Stage 10a+ proto-10b: override flips view_shift block→auto.
+    Restores defaults at test exit so other tests see the original.
+    """
+    from main import _UI_DIRECTIVE_TIER_OVERRIDES
+    try:
+        # 1. Baseline: switch_task_tab is blocked.
+        r1 = client.post(
+            "/api/agent/ui",
+            json={"directive_type": "switch_task_tab", "params": {"tab": "review"}},
+            headers=agent_headers,
+        )
+        assert r1.status_code == 403
+
+        # 2. Set override → auto.
+        r2 = client.post(
+            "/api/agent/ui/tier-policy",
+            json={"tier": "view_shift", "policy": "auto"},
+            headers=agent_headers,
+        )
+        assert r2.status_code == 200
+        assert r2.json()["active_overrides"]["view_shift"] == "auto"
+
+        # 3. Now switch_task_tab should auto-dispatch.
+        r3 = client.post(
+            "/api/agent/ui",
+            json={"directive_type": "switch_task_tab", "params": {"tab": "review"}},
+            headers=agent_headers,
+        )
+        assert r3.status_code == 200
+        assert r3.json()["policy"] == "auto"
+    finally:
+        _UI_DIRECTIVE_TIER_OVERRIDES.clear()
+
+
+def test_tier_policy_rejects_unknown_tier(client, agent_headers):
+    resp = client.post(
+        "/api/agent/ui/tier-policy",
+        json={"tier": "made_up", "policy": "auto"},
+        headers=agent_headers,
+    )
+    assert resp.status_code == 400
+
+
 def test_directive_state_endpoint(client):
     resp = client.get("/api/agent/ui/state")
     assert resp.status_code == 200
