@@ -474,3 +474,71 @@ def get_stats() -> dict:
 
     conn.close()
     return stats
+
+
+def init_graph_schema(db_path: str) -> None:
+    """Idempotently create the graph (nodes + edges) schema on a SQLite DB.
+
+    Mirrors the canonical schema that historically lived inside the tracked
+    `master-kg.db` seed file. Used by the test conftest when no seed DB is
+    present and by Commit 6's dual-read fixtures.
+    """
+    conn = sqlite3.connect(db_path)
+    cur = conn.cursor()
+    cur.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS nodes (
+            id TEXT PRIMARY KEY,
+            type TEXT NOT NULL,
+            name TEXT NOT NULL,
+            description TEXT,
+            complexity TEXT,
+            safety TEXT,
+            token_cost INTEGER,
+            use_frequency TEXT,
+            syntax TEXT,
+            doc_reference TEXT,
+            behaviors TEXT,
+            examples TEXT,
+            patterns TEXT,
+            use_cases TEXT,
+            best_practices TEXT,
+            warnings TEXT,
+            alternatives TEXT,
+            prerequisites TEXT,
+            config TEXT,
+            capabilities TEXT,
+            advanced_features TEXT,
+            integration TEXT,
+            limitations TEXT,
+            performance TEXT,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS idx_nodes_type ON nodes(type);
+
+        CREATE TABLE IF NOT EXISTS edges (
+            id TEXT PRIMARY KEY,
+            from_node TEXT NOT NULL,
+            to_node TEXT NOT NULL,
+            type TEXT NOT NULL,
+            weight REAL DEFAULT 0.5,
+            confidence REAL,
+            description TEXT,
+            synergy TEXT,
+            examples TEXT,
+            conditions TEXT,
+            impact TEXT,
+            anti_pattern TEXT,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (from_node) REFERENCES nodes(id),
+            FOREIGN KEY (to_node) REFERENCES nodes(id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_edges_from ON edges(from_node);
+        CREATE INDEX IF NOT EXISTS idx_edges_to ON edges(to_node);
+        CREATE INDEX IF NOT EXISTS idx_edges_type ON edges(type);
+        """
+    )
+    conn.commit()
+    conn.close()

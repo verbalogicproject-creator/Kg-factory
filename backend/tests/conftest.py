@@ -19,11 +19,21 @@ PROJECT_ROOT = BACKEND_DIR.parent
 _TMP_DIR = tempfile.mkdtemp(prefix="sag-test-")
 _TMP_DB_PATH = Path(_TMP_DIR) / "test-kg.db"
 
+# IMPORTANT: set DATABASE_PATH and sys.path BEFORE any backend module is
+# imported, because database.py reads os.getenv('DATABASE_PATH') at
+# module import time and caches it for the lifetime of the process.
+os.environ["DATABASE_PATH"] = str(_TMP_DB_PATH)
+sys.path.insert(0, str(BACKEND_DIR))
+
 _SEED_DB = BACKEND_DIR / "master-kg.db"
 if _SEED_DB.exists():
     shutil.copy(_SEED_DB, _TMP_DB_PATH)
 else:
     _TMP_DB_PATH.touch()
+    # SAG removed the tracked master-kg.db seed; bootstrap the graph
+    # schema directly so /api/stats and friends don't 500 on a fresh DB.
+    from database import init_graph_schema  # noqa: E402
+    init_graph_schema(str(_TMP_DB_PATH))
 
 # The seed DB may have been written-to by a real backend session (Stage 1
 # bootstrap leaves a claude-legacy row in agent_registry on first launch).
@@ -42,10 +52,6 @@ if _seed_cur.fetchone():
     _seed_cur.execute("DELETE FROM agent_registry")
     _seed_conn.commit()
 _seed_conn.close()
-
-os.environ["DATABASE_PATH"] = str(_TMP_DB_PATH)
-
-sys.path.insert(0, str(BACKEND_DIR))
 
 # Redirect the SAG bootstrap key file out of the real backend dir BEFORE
 # main is imported (the startup hook may write a key file on first launch
