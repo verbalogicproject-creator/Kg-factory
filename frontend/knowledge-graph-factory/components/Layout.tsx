@@ -216,6 +216,52 @@ const Layout: React.FC = () => {
     fetchDirectiveState().then(setDirectiveState).catch(() => {});
   }, []);
 
+  // Commit 10: directive-aware canvas resize.
+  //
+  // The G6 topology canvas (Commit 11) needs to know when its container
+  // dimensions change so it can call `graph.changeSize()` + re-fit.
+  // CSS transitions on panels are ~250-300ms, so we fire the event
+  // AFTER the transition settles to avoid resizing into a stale
+  // intermediate size.
+  //
+  // Sources that change the canvas footprint:
+  //   * mode  — switching tabs swaps the whole workspace
+  //   * isPanelOpen — side detail panel
+  //   * isChatOpen — bottom command sheet
+  //   * isReviewDockOpen — right review dock
+  //   * window resize — host viewport change
+  //
+  // Listening on this single event means the canvas only subscribes
+  // once — no need to know about every individual layout state.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const timer = window.setTimeout(() => {
+      window.dispatchEvent(new CustomEvent('kg-canvas-resize'));
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [mode, isPanelOpen, isChatOpen, isReviewDockOpen]);
+
+  // Mirror native window resize → kg-canvas-resize, debounced 150ms so
+  // a drag-resize doesn't fire 60 times. Phones rotate too; this is
+  // the load-bearing path on Android.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let timer: number | null = null;
+    const onResize = () => {
+      if (timer) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        window.dispatchEvent(new CustomEvent('kg-canvas-resize'));
+      }, 150);
+    };
+    window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onResize);
+      if (timer) window.clearTimeout(timer);
+    };
+  }, []);
+
   const togglePause = useCallback(async () => {
     const next = !(directiveState?.paused ?? false);
     try {
