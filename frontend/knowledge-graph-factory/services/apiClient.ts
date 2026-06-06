@@ -8,6 +8,7 @@ import type {
   EventsResponse,
   GapReport,
   ProfileActivateResponse,
+  ProfileInfo,
   ProfilesResponse,
   RagResult,
   AiProposal,
@@ -193,6 +194,85 @@ export const setDirectivePause = async (
     '/agent/ui/pause',
     { paused },
   );
+  return response.data;
+};
+
+// ─── Stage 10b: Claude Controls + snapshot ──────────────────────────────
+
+export type TierName = 'read_only_nav' | 'selection' | 'soft_structural' | 'view_shift';
+export type TierPolicy = 'auto' | 'approve' | 'block';
+
+export interface TierPolicyResponse {
+  tier: TierName;
+  policy: TierPolicy;
+  active_overrides: Record<TierName, TierPolicy>;
+  defaults: Record<TierName, TierPolicy>;
+}
+
+export const setTierPolicy = async (
+  tier: TierName,
+  policy: TierPolicy,
+  agentKey?: string,
+): Promise<TierPolicyResponse> => {
+  const response = await apiClient.post<TierPolicyResponse>(
+    '/agent/ui/tier-policy',
+    { tier, policy },
+    { headers: agentKey ? { 'X-Agent-Key': agentKey } : undefined },
+  );
+  return response.data;
+};
+
+export const setRateConfig = async (
+  config: { bucket_size?: number; refill_per_sec?: number },
+  agentKey?: string,
+): Promise<DirectiveRateState> => {
+  const response = await apiClient.post<DirectiveRateState>(
+    '/agent/ui/rate-config',
+    config,
+    { headers: agentKey ? { 'X-Agent-Key': agentKey } : undefined },
+  );
+  return response.data;
+};
+
+export interface SnapshotResponse {
+  context: Record<string, unknown>;
+  pending_commands: PendingCommand[];
+  recent_events: Array<Record<string, unknown>>;
+  recent_audit: Array<{
+    id: number;
+    timestamp: string;
+    agent_id: string | null;
+    action: string;
+    target: string | null;
+    result: string | null;
+    result_detail: string | null;
+  }>;
+  agents: Array<{
+    agent_id: string;
+    display_name: string;
+    permission_tier: string;
+    allowed_command_types: string[];
+    last_seen: string | null;
+    active: boolean;
+  }>;
+  directive_state: DirectiveRateState;
+  profiles: {
+    active: string;
+    available: ProfileInfo[];
+  };
+  tier_policy: {
+    defaults: Record<TierName, TierPolicy>;
+    active_overrides: Record<string, TierPolicy>;
+    effective: Record<TierName, TierPolicy>;
+  };
+}
+
+export const fetchSnapshot = async (
+  agentKey?: string,
+): Promise<SnapshotResponse> => {
+  const response = await apiClient.get<SnapshotResponse>('/snapshot', {
+    headers: agentKey ? { 'X-Agent-Key': agentKey } : undefined,
+  });
   return response.data;
 };
 

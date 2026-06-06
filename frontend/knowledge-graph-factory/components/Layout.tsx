@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Edge, Node } from 'reactflow';
 import GraphView from './GraphView';
 import ChatPanel from './ChatPanel';
+import ClaudeControlsPanel from './ClaudeControlsPanel';
 import ProposalReviewPanel from './ProposalReviewPanel';
 import { BotIcon, XIcon } from './Icons';
 import type {
@@ -136,7 +137,24 @@ const Layout: React.FC = () => {
   const [activeProfile, setActiveProfile] = useState<string>('default');
   const [availableProfiles, setAvailableProfiles] = useState<ProfileInfo[]>([]);
 
-  // Stage 10a: UI directive subsystem state.
+  // Stage 10a/b: UI directive subsystem state + agent key for auth-gated reads.
+  // The key lives in localStorage so users only paste it once. Used by
+  // ProposalReviewPanel + ClaudeControlsPanel + any future auth-gated UI.
+  const [sagAgentKey, setSagAgentKey] = useState<string>(() =>
+    typeof window !== 'undefined'
+      ? localStorage.getItem('sag-agent-key') ?? ''
+      : '',
+  );
+  const [isControlsOpen, setIsControlsOpen] = useState(false);
+  const persistAgentKey = useCallback((next: string) => {
+    setSagAgentKey(next);
+    try {
+      if (next) localStorage.setItem('sag-agent-key', next);
+      else localStorage.removeItem('sag-agent-key');
+    } catch {
+      /* private-mode etc */
+    }
+  }, []);
   const [directiveState, setDirectiveState] = useState<DirectiveRateState | null>(null);
   const [driving, setDriving] = useState<{
     directive_type: string;
@@ -554,6 +572,22 @@ const Layout: React.FC = () => {
             </select>
           </label>
 
+          {/* Stage 10b: paste your bootstrap key (kept in localStorage) */}
+          <input
+            type="password"
+            className="kg-agent-key-input"
+            placeholder="paste agent key…"
+            value={sagAgentKey}
+            onChange={(e) => persistAgentKey(e.target.value.trim())}
+            title="SAG bootstrap key — read from backend/.sag-bootstrap-key"
+          />
+          <button
+            type="button"
+            className={`kg-controls-button ${isControlsOpen ? 'is-open' : ''}`}
+            onClick={() => setIsControlsOpen((v) => !v)}
+          >
+            {isControlsOpen ? '× Controls' : '⚙ Controls'}
+          </button>
           {/* Stage 10a: pause directives + Claude-driving badge */}
           <button
             type="button"
@@ -780,11 +814,32 @@ const Layout: React.FC = () => {
           self-hides when no proposals are pending — so it costs zero
           visual space until an agent posts a /api/command.
           Stage 10a: controlled `open` so the dispatcher's
-          `open_review_dock` directive can expand it on demand. */}
+          `open_review_dock` directive can expand it on demand.
+          Stage 10b: agentKey passed for auth on /commands/pending. */}
       <ProposalReviewPanel
         open={isReviewDockOpen}
         onOpenChange={setReviewDockOpen}
+        agentKey={sagAgentKey || undefined}
       />
+
+      {/* Stage 10b: Claude Controls — runtime config panel. Slides in
+          from the right when toggled. Auth-gated (needs agentKey). */}
+      {isControlsOpen && (
+        <aside className="kg-controls-sheet" aria-label="Claude Controls">
+          <header className="kg-controls-sheet-header">
+            <h2>Claude Controls</h2>
+            <button
+              type="button"
+              onClick={() => setIsControlsOpen(false)}
+              className="kg-controls-close"
+              aria-label="Close controls"
+            >
+              ×
+            </button>
+          </header>
+          <ClaudeControlsPanel agentKey={sagAgentKey || undefined} />
+        </aside>
+      )}
     </main>
   );
 };

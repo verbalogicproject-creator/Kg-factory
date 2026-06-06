@@ -273,6 +273,23 @@ class CollaborationManager:
             ON audit_log(timestamp)
         """)
 
+        # --- sag_runtime_config (Stage 10b — persistent k/v overrides) ---
+        # Keys we use today:
+        #   tier_policy:<tier>    → "auto"|"approve"|"block"
+        #   directive_bucket_size → float string
+        #   directive_refill_per_sec → float string
+        # Future Stage 10c will add:
+        #   command_policy:<command_type> → "allow"|"deny"
+        #   directive_override:<directive_type> → "auto"|"approve"|"block"
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS sag_runtime_config (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                updated_by TEXT
+            )
+        """)
+
         # --- ALTER collaboration_messages (add agent_id, event_id) ---
         for col in ("agent_id", "event_id"):
             if not self._column_exists(cursor, "collaboration_messages", col):
@@ -280,7 +297,14 @@ class CollaborationManager:
                     f"ALTER TABLE collaboration_messages ADD COLUMN {col} TEXT"
                 )
 
-        # --- ALTER collaboration_commands (Stage 8 review-flow columns) ---
+        # --- ALTER collaboration_commands (Stage 8 + 10b extensions) ---
+        # Stage 10b adds `kind` so the same table holds both /api/command
+        # proposals AND tier-4 UI directive proposals awaiting approval.
+        if not self._column_exists(cursor, "collaboration_commands", "kind"):
+            cursor.execute(
+                "ALTER TABLE collaboration_commands ADD COLUMN kind TEXT NOT NULL DEFAULT 'command'"
+            )
+        # --- (Stage 8 review-flow columns) ---
         # agent_id      — who proposed it (filled via verified X-Agent-Key)
         # active_profile — profile in force when the proposal arrived
         # reviewer       — who approved/rejected ('user' for now, 'admin' or
@@ -428,6 +452,32 @@ class CollaborationManager:
         conn.commit()
         conn.close()
         return plaintext_key
+
+    def list_agents(self) -> List[Dict[str, Any]]:
+        """Return the agent roster (no key hashes). Stage 10b uses this
+        for the snapshot endpoint + the agent-management surface."""
+        conn = sqlite3.connect(self.db_path)
+        rows = conn.execute(
+            """
+            SELECT agent_id, display_name, permission_tier,
+                   allowed_command_types, created_at, last_seen, active
+            FROM agent_registry
+            ORDER BY agent_id
+            """
+        ).fetchall()
+        conn.close()
+        return [
+            {
+                "agent_id": r[0],
+                "display_name": r[1],
+                "permission_tier": r[2],
+                "allowed_command_types": json.loads(r[3]) if r[3] else [],
+                "created_at": r[4],
+                "last_seen": r[5],
+                "active": bool(r[6]),
+            }
+            for r in rows
+        ]
 
     def get_agent(self, agent_id: str) -> Optional[Dict[str, Any]]:
         """Fetch an agent row by id. Returns None if absent."""
@@ -954,13 +1004,19 @@ class CollaborationManager:
         conn.close()
 
     def get_pending_command(self, command_id: int) -> Optional[Dict[str, Any]]:
-        """Fetch a single command row by id. Returns None if not present."""
+        """Fetch a single command row by id. Returns None if not present.
+
+        Stage 10b: `kind` ('command' | 'ui_directive') drives the approve
+        handler's branch. Must be returned for the approve flow to route
+        correctly. COALESCE handles legacy rows from before the migration.
+        """
         conn = sqlite3.connect(self.db_path)
         cursor = conn.cursor()
         cursor.execute("""
             SELECT id, command_type, node_id, edge_id, updates, reason, status,
                    timestamp, agent_id, active_profile, reviewer, reviewed_at,
-                   decision_note, proposal_event_id, execution_event_id, result
+                   decision_note, proposal_event_id, execution_event_id, result,
+                   COALESCE(kind, 'command')
             FROM collaboration_commands WHERE id = ?
         """, (command_id,))
         row = cursor.fetchone()
@@ -984,16 +1040,23 @@ class CollaborationManager:
             "proposal_event_id": row[13],
             "execution_event_id": row[14],
             "result": row[15],
+            "kind": row[16],
         }
 
     def get_pending_commands(self) -> List[Dict[str, Any]]:
-        """Get pending commands awaiting review."""
+        """Get pending commands AND directives awaiting review.
+
+        Stage 10b: `kind` discriminates 'command' (Stage 8 mutation proposals)
+        from 'ui_directive' (Stage 10b approve-tier directives). Frontend
+        renders them with different action verbs.
+        """
         conn = sqlite3.connect(self.db_path)
         cursor = conn.cursor()
 
         cursor.execute("""
             SELECT id, command_type, node_id, edge_id, updates, reason, timestamp,
-                   agent_id, active_profile, proposal_event_id
+                   agent_id, active_profile, proposal_event_id,
+                   COALESCE(kind, 'command')
             FROM collaboration_commands
             WHERE status = 'pending'
             ORDER BY id ASC
@@ -1012,10 +1075,55 @@ class CollaborationManager:
                 "agent_id": row[7],
                 "active_profile": row[8],
                 "proposal_event_id": row[9],
+                "kind": row[10],
             })
 
         conn.close()
         return commands
+
+    def add_directive_proposal(
+        self,
+        directive_type: str,
+        params: Optional[Dict[str, Any]],
+        agent_id: str,
+        active_profile: Optional[str],
+        proposal_event_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Insert an approve-tier UI directive proposal as a pending row.
+
+        Stage 10b: reuses collaboration_commands with kind='ui_directive'.
+        We pack params into `updates` so the dock can show them. Approval
+        re-broadcasts the directive as a normal `ui_directive` envelope.
+        """
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        timestamp = datetime.now().isoformat()
+        cursor.execute("""
+            INSERT INTO collaboration_commands
+            (command_type, node_id, edge_id, updates, reason, status, timestamp,
+             agent_id, active_profile, proposal_event_id, kind)
+            VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, 'ui_directive')
+        """, (
+            directive_type,
+            (params or {}).get("node_id"),
+            (params or {}).get("edge_id"),
+            json.dumps(params or {}),
+            f"Directive proposal: {directive_type}",
+            timestamp,
+            agent_id,
+            active_profile,
+            proposal_event_id,
+        ))
+        command_id = cursor.lastrowid
+        conn.commit()
+        conn.close()
+        return {
+            "command_id": command_id,
+            "kind": "ui_directive",
+            "directive_type": directive_type,
+            "status": "pending",
+            "timestamp": timestamp,
+        }
 
     def mark_command_reviewed(
         self,
@@ -1174,6 +1282,54 @@ class CollaborationManager:
         # Clean up disconnected clients
         for conn in disconnected:
             self.unregister_connection(conn)
+
+    # ==================== RUNTIME CONFIG (Stage 10b) ====================
+
+    def runtime_config_get(self, key: str) -> Optional[str]:
+        """Read a runtime-config value by key. None if absent."""
+        conn = sqlite3.connect(self.db_path)
+        row = conn.execute(
+            "SELECT value FROM sag_runtime_config WHERE key = ?", (key,)
+        ).fetchone()
+        conn.close()
+        return row[0] if row else None
+
+    def runtime_config_set(
+        self,
+        key: str,
+        value: str,
+        updated_by: Optional[str] = None,
+    ) -> None:
+        """Upsert a runtime-config value."""
+        conn = sqlite3.connect(self.db_path)
+        conn.execute("""
+            INSERT INTO sag_runtime_config (key, value, updated_at, updated_by)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(key) DO UPDATE SET
+                value = excluded.value,
+                updated_at = excluded.updated_at,
+                updated_by = excluded.updated_by
+        """, (key, value, datetime.now().isoformat(), updated_by))
+        conn.commit()
+        conn.close()
+
+    def runtime_config_delete(self, key: str) -> bool:
+        """Delete a key. Returns True if a row was removed."""
+        conn = sqlite3.connect(self.db_path)
+        cur = conn.execute("DELETE FROM sag_runtime_config WHERE key = ?", (key,))
+        conn.commit()
+        deleted = cur.rowcount > 0
+        conn.close()
+        return deleted
+
+    def runtime_config_all(self) -> Dict[str, str]:
+        """Return the whole config map as a dict."""
+        conn = sqlite3.connect(self.db_path)
+        rows = conn.execute(
+            "SELECT key, value FROM sag_runtime_config"
+        ).fetchall()
+        conn.close()
+        return {k: v for k, v in rows}
 
     # ==================== UI DIRECTIVES (Stage 10a) ====================
 

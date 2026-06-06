@@ -1339,6 +1339,44 @@ async def approve_command(command_id: int, decision: CommandDecisionRequest):
         result_detail=f"command_id={command_id}",
     )
 
+    # Stage 10b: ui_directive rows are dispatched as envelopes, not run
+    # through _execute_command (which only handles graph mutations).
+    if cmd_row.get("kind") == "ui_directive":
+        params = cmd_row.get("updates") or {}
+        directive_type = cmd_row["command_type"]
+        active_profile = sag_profiles.get_active_profile()
+        envelope = collab._emit_event(
+            "ui_directive",
+            {
+                "directive_type": directive_type,
+                "params": params,
+                "agent_id": cmd_row.get("agent_id"),
+                "tier": _directive_tier(directive_type) or "view_shift",
+                "policy": "approve",  # ran via the approval path
+                "approved_command_id": command_id,
+            },
+            active_profile=active_profile,
+        )
+        await collab.broadcast_message(envelope)
+        collab.update_command_status(
+            command_id, "executed", json_lib.dumps({"approved": True}),
+            execution_event_id=envelope["event_id"],
+        )
+        collab.write_audit(
+            agent_id=cmd_row.get("agent_id"),
+            action="ui_directive",
+            target=f"{directive_type}:{params.get('node_id') or params.get('tab') or '(no-target)'}",
+            request_payload=params,
+            result="dispatched",
+            result_detail=f"after_approval command_id={command_id}",
+        )
+        return {
+            "command_id": command_id,
+            "kind": "ui_directive",
+            "status": "executed",
+            "directive_type": directive_type,
+        }
+
     result = await _run_approved_command(cmd_row)
 
     collab.write_audit(
@@ -1402,6 +1440,51 @@ async def reject_command(command_id: int, decision: CommandDecisionRequest):
     )
 
     return {"command_id": command_id, "status": "rejected"}
+
+
+@app.get("/api/snapshot")
+async def get_snapshot(
+    audit_limit: int = 25,
+    events_limit: int = 50,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Stage 10b: one-shot supervisor read.
+
+    Returns enough state for a periodic-tick LLM (or human) to know what
+    has happened recently without making 5 separate REST calls. This is
+    the load-bearing surface for the 'cheap dumb workers + smart
+    supervisor' pattern from the intelligence-neutral deepdive thesis.
+
+    Payload:
+      * context        — current SAG context row (active_node, profile, ...)
+      * pending_commands — commands awaiting user approval
+      * recent_events  — newest envelope tail (since the supervisor's
+                         last seen sequence, capped by events_limit)
+      * recent_audit   — last N audit rows (newest first)
+      * agents         — registered agent roster (no key hashes)
+      * directive_state — pause + bucket
+      * profiles       — available + active
+      * tier_policy    — defaults overlaid with active overrides
+    """
+    return {
+        "context": collab.get_current_context(),
+        "pending_commands": collab.get_pending_commands(),
+        "recent_events": collab.get_events_since(0, limit=events_limit)[-events_limit:],
+        "recent_audit": collab.get_audit_log(limit=audit_limit),
+        "agents": collab.list_agents(),
+        "directive_state": collab.get_directive_rate_state(),
+        "profiles": {
+            "active": sag_profiles.get_active_profile(),
+            "available": sag_profiles.list_profiles(),
+        },
+        "tier_policy": {
+            "defaults": dict(_UI_DIRECTIVE_TIER_DEFAULTS),
+            "active_overrides": dict(_UI_DIRECTIVE_TIER_OVERRIDES),
+            "effective": {
+                t: _directive_policy(t) for t in _UI_DIRECTIVE_TIER_DEFAULTS
+            },
+        },
+    }
 
 
 @app.get("/api/audit")
@@ -1486,16 +1569,47 @@ class TierPolicyRequest(BaseModel):
     policy: str  # "auto" | "approve" | "block"
 
 
+def _load_persistent_tier_overrides() -> None:
+    """Stage 10b: load tier overrides from sag_runtime_config on startup.
+
+    Keys shaped `tier_policy:<tier>` with value `auto`|`approve`|`block`.
+    Unknown tiers or invalid policies are skipped (defensive — schema
+    drift between commits shouldn't crash the backend).
+    """
+    cfg = collab.runtime_config_all()
+    for key, value in cfg.items():
+        if not key.startswith("tier_policy:"):
+            continue
+        tier = key.split(":", 1)[1]
+        if tier in _UI_DIRECTIVE_TIER_DEFAULTS and value in ("auto", "approve", "block"):
+            _UI_DIRECTIVE_TIER_OVERRIDES[tier] = value
+
+
+def _load_persistent_bucket_config() -> None:
+    """Stage 10b: load rate-limit knobs from sag_runtime_config on startup."""
+    size_s = collab.runtime_config_get("directive_bucket_size")
+    refill_s = collab.runtime_config_get("directive_refill_per_sec")
+    try:
+        size = float(size_s) if size_s is not None else None
+        refill = float(refill_s) if refill_s is not None else None
+        if size is not None or refill is not None:
+            collab.configure_directive_bucket(
+                bucket_size=size, refill_per_sec=refill
+            )
+    except (TypeError, ValueError):
+        # Skip invalid persisted values rather than crashing startup.
+        pass
+
+
 @app.post("/api/agent/ui/tier-policy")
 async def set_tier_policy(
     request: TierPolicyRequest,
     agent_id: str = Depends(verify_agent_key),
 ):
-    """Stage 10a+ proto-10b: override the tier auto|approve|block policy.
+    """Stage 10b: override the tier auto|approve|block policy, persistently.
 
-    This is the backend hook the Claude Controls panel (Stage 10b) will
-    drive. Surfacing it now lets us validate the override mechanism
-    (and unlock Tier 4 ahead of UI work) during Checkpoint C.
+    Writes to sag_runtime_config so the override survives backend restarts.
+    Empty `policy` deletes the override (restores tier default).
     """
     if request.tier not in _UI_DIRECTIVE_TIER_DEFAULTS:
         raise HTTPException(
@@ -1508,6 +1622,9 @@ async def set_tier_policy(
             detail=f"policy must be auto|approve|block, got {request.policy!r}",
         )
     _UI_DIRECTIVE_TIER_OVERRIDES[request.tier] = request.policy
+    collab.runtime_config_set(
+        f"tier_policy:{request.tier}", request.policy, updated_by=agent_id
+    )
     collab.write_audit(
         agent_id=agent_id,
         action="tier_policy",
@@ -1522,6 +1639,40 @@ async def set_tier_policy(
         "active_overrides": dict(_UI_DIRECTIVE_TIER_OVERRIDES),
         "defaults": dict(_UI_DIRECTIVE_TIER_DEFAULTS),
     }
+
+
+class BucketConfigRequest(BaseModel):
+    bucket_size: Optional[float] = None
+    refill_per_sec: Optional[float] = None
+
+
+@app.post("/api/agent/ui/rate-config")
+async def set_rate_config(
+    request: BucketConfigRequest,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Stage 10b: tune the token bucket. Either knob can be set
+    independently. Persisted via sag_runtime_config so it survives restart."""
+    if request.bucket_size is None and request.refill_per_sec is None:
+        raise HTTPException(400, detail="provide bucket_size and/or refill_per_sec")
+    collab.configure_directive_bucket(
+        bucket_size=request.bucket_size,
+        refill_per_sec=request.refill_per_sec,
+    )
+    if request.bucket_size is not None:
+        collab.runtime_config_set(
+            "directive_bucket_size", str(request.bucket_size), updated_by=agent_id
+        )
+    if request.refill_per_sec is not None:
+        collab.runtime_config_set(
+            "directive_refill_per_sec", str(request.refill_per_sec), updated_by=agent_id
+        )
+    collab.write_audit(
+        agent_id=agent_id, action="rate_config", target=None,
+        request_payload=request.model_dump(exclude_none=True),
+        result="updated", result_detail=None,
+    )
+    return collab.get_directive_rate_state()
 
 
 @app.get("/api/agent/ui/state")
@@ -1625,16 +1776,41 @@ async def dispatch_ui_directive(
             detail=f"tier {tier!r} currently blocked (configure via Stage 10b)",
         )
     if policy == "approve":
-        # 10a stub — 10b implements the queue + review-dock surface.
+        # Stage 10b: land in the review dock as a pending row alongside
+        # command proposals. Frontend renders directive proposals with a
+        # distinct verb but the approve/reject buttons reuse the existing
+        # /api/commands/{id}/approve|reject endpoints.
+        proposal_env = collab._emit_event(
+            "ui_directive_proposed",
+            payload,
+            active_profile=active_profile,
+        )
+        record = collab.add_directive_proposal(
+            directive_type=request.directive_type,
+            params=request.params,
+            agent_id=agent_id,
+            active_profile=active_profile,
+            proposal_event_id=proposal_env["event_id"],
+        )
+        await collab.broadcast_message({
+            **proposal_env,
+            "payload": {**payload, "command_id": record["command_id"]},
+        })
         collab.write_audit(
             agent_id=agent_id, action="ui_directive", target=target,
             request_payload=payload, result="approve_required",
-            result_detail=f"tier={tier} (Stage 10b will implement queue)",
+            result_detail=f"command_id={record['command_id']} tier={tier}",
         )
-        raise HTTPException(
-            status_code=501,
-            detail="approve-tier directives not implemented until Stage 10b",
-        )
+        return {
+            "success": True,
+            "status": "pending",
+            "command_id": record["command_id"],
+            "kind": "ui_directive",
+            "directive_type": request.directive_type,
+            "tier": tier,
+            "policy": policy,
+            "proposal_event_id": proposal_env["event_id"],
+        }
 
     # policy == "auto" — token bucket + dispatch
     if not collab.consume_directive_token():
@@ -2545,6 +2721,10 @@ async def startup_event():
         rag_studio.ensure_tables()
         collab._ensure_sag_tables()
         sag_profiles.load_profiles(BACKEND_DIR / "sag_profiles.yaml")
+        # Stage 10b: rehydrate persistent runtime config (tier overrides
+        # + bucket knobs) from sag_runtime_config so restarts are silent.
+        _load_persistent_tier_overrides()
+        _load_persistent_bucket_config()
         stats = db.get_stats()
         print(f"Nodes: {stats['nodes']['total']}")
         print(f"Edges: {stats['edges']['total']}")
