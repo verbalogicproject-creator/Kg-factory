@@ -53,27 +53,8 @@ UNIFIED_TABLES = ("events",)
 ALL_BASELINE_TABLES = GRAPH_TABLES + SAG_TABLES + UNIFIED_TABLES
 
 
-@pytest.fixture(scope="module")
-def migrated_postgres(tmp_postgres):
-    """Apply 0001_baseline against the tmp_postgres test DB via the
-    real `alembic upgrade head` subprocess (not an in-process import).
-    Returns the connection URL post-migration.
-    """
-    env = dict(os.environ)
-    env["DATABASE_URL"] = tmp_postgres
-    result = subprocess.run(
-        ["python3", "-m", "alembic", "-c", str(ALEMBIC_INI), "upgrade", "head"],
-        cwd=str(BACKEND_DIR),
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
-    assert result.returncode == 0, (
-        f"alembic upgrade head failed:\nSTDOUT:\n{result.stdout}\n"
-        f"STDERR:\n{result.stderr}"
-    )
-    return tmp_postgres
+# migrated_postgres fixture now lives in conftest.py (session-scoped, shared
+# across every test file that needs a migrated Postgres schema).
 
 
 def test_baseline_creates_all_tables(migrated_postgres):

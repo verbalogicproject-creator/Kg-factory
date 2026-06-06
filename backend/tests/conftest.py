@@ -308,3 +308,144 @@ def backend_mode(request, monkeypatch, tmp_postgres):
     if mode in ("postgres", "dual"):
         monkeypatch.setenv("DATABASE_URL", tmp_postgres)
     return mode
+
+
+# ════════════════════════════════════════════════════════════════════
+# Commit 4 additions — session-scoped migration + per-test graph seed
+# ════════════════════════════════════════════════════════════════════
+
+
+@pytest.fixture(scope="session")
+def migrated_postgres(tmp_postgres):
+    """Apply 0001_baseline against the tmp_postgres DB via the real
+    `alembic upgrade head` subprocess (not an in-process import).
+
+    Session-scoped — one migration per pytest invocation, shared across
+    every test file that needs a Postgres schema. Saves ~2s per file vs
+    re-migrating. Module-scoped here would be wasteful since the schema
+    is immutable for the session.
+
+    Returns the same connection URL as tmp_postgres, but the database
+    now has 22 tables (21 schema + alembic_version) and the HNSW index
+    on embeddings.vector.
+    """
+    import subprocess
+    env = dict(os.environ)
+    env["DATABASE_URL"] = tmp_postgres
+    result = subprocess.run(
+        ["python3", "-m", "alembic", "-c", "alembic.ini", "upgrade", "head"],
+        cwd=str(BACKEND_DIR),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, (
+        f"alembic upgrade head failed:\nSTDOUT:\n{result.stdout}\n"
+        f"STDERR:\n{result.stderr}"
+    )
+    # Reset db_postgres module-level engine so each test session opens
+    # connections against the freshly-migrated URL, not a stale cached one
+    # from a prior session.
+    try:
+        import db_postgres  # noqa: E402
+        db_postgres.dispose_engine()
+        os.environ["DATABASE_URL"] = tmp_postgres
+    except ImportError:
+        pass
+    return tmp_postgres
+
+
+def _seed_graph_data(graph_url: str) -> str:
+    """Insert one graph row + a small node/edge fixture, return the
+    graph's `slug` (which is also resolvable to its UUID).
+
+    Keeps the data shape minimal but realistic: each node has both
+    `scalars` (complexity, safety, token_cost) and `attrs` (behaviors,
+    examples) populated so the JSONB unpacker in repository_pg has
+    something to exercise.
+    """
+    import uuid
+    import psycopg
+    slug = f"test-{uuid.uuid4().hex[:12]}"
+    conn = psycopg.connect(graph_url, autocommit=True)
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO graphs (slug, display_name, source_schema) "
+                "VALUES (%s, 'Test Fixture', 'standard') RETURNING id;",
+                (slug,),
+            )
+            gid = cur.fetchone()[0]
+
+            # 5 nodes — different types, complexity, name ordering on insert
+            # deliberately NOT alphabetical (the repo orders by name).
+            cur.execute(
+                """
+                INSERT INTO nodes (graph_id, id, type, name, description,
+                                   attrs, scalars)
+                VALUES
+                  (%s, 'n1', 'pattern', 'Zebra Pattern', 'last alphabetically',
+                   '{"behaviors": ["b1"], "examples": ["ex1"]}'::jsonb,
+                   '{"complexity": "high", "safety": "medium", "token_cost": 100}'::jsonb),
+                  (%s, 'n2', 'pattern', 'Alpha Pattern', 'first alphabetically',
+                   '{"behaviors": ["b2"]}'::jsonb,
+                   '{"complexity": "low",  "safety": "high"}'::jsonb),
+                  (%s, 'n3', 'tool',    'Bravo Tool', 'middle alphabetically',
+                   '{"examples": ["ex3"]}'::jsonb,
+                   '{"complexity": "medium", "token_cost": 50}'::jsonb),
+                  (%s, 'n4', 'tool',    'Charlie Tool', 'description with KEYWORD',
+                   '{}'::jsonb, '{"complexity": "low"}'::jsonb),
+                  (%s, 'n5', 'concept', 'Delta Concept', 'a concept',
+                   '{}'::jsonb, '{}'::jsonb);
+                """,
+                (gid, gid, gid, gid, gid),
+            )
+
+            # 4 edges with distinct weights — repo orders DESC.
+            cur.execute(
+                """
+                INSERT INTO edges (graph_id, id, from_node, to_node, type,
+                                   weight, confidence, description, attrs)
+                VALUES
+                  (%s, 'e1', 'n1', 'n2', 'depends_on', 0.9, 0.8,
+                   'highest weight', '{"synergy": "high"}'::jsonb),
+                  (%s, 'e2', 'n2', 'n3', 'depends_on', 0.7, 0.6,
+                   'second', '{}'::jsonb),
+                  (%s, 'e3', 'n3', 'n4', 'uses', 0.5, NULL, 'third', '{}'::jsonb),
+                  (%s, 'e4', 'n4', 'n5', 'uses', 0.3, 0.4, 'lowest', '{}'::jsonb);
+                """,
+                (gid, gid, gid, gid),
+            )
+    finally:
+        conn.close()
+    return slug
+
+
+@pytest.fixture
+def seeded_graph(migrated_postgres):
+    """Per-test isolated graph + 5 nodes + 4 edges.
+
+    Yields the graph slug (also usable as the `graph` arg to repository_pg
+    functions). On teardown, DELETE FROM graphs WHERE slug = ... — the
+    ON DELETE CASCADE FKs from 0001_baseline take care of nodes, edges,
+    embeddings, sources, etc.
+    """
+    import psycopg
+    slug = _seed_graph_data(migrated_postgres)
+    # Make sure repository_pg.get_engine() points at the migrated DB.
+    os.environ["DATABASE_URL"] = migrated_postgres
+    try:
+        import db_postgres  # noqa: E402
+        db_postgres.dispose_engine()
+    except ImportError:
+        pass
+    yield slug
+    # Teardown
+    try:
+        conn = psycopg.connect(migrated_postgres, autocommit=True)
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM graphs WHERE slug = %s;", (slug,))
+        conn.close()
+    except Exception:
+        pass
