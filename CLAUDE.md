@@ -72,6 +72,22 @@ Graph writes are funneled through three paths — do not bypass them from the fr
 
 `backend/kg_databases.json` registers several KG databases with **different SQL schemas**. The `schema_types` map declares per-database table/column names — most use `nodes`/`edges` with `source_id`/`target_id`, but `gemini_cli` uses `from_node`/`to_node`, and `handbooks` renames the tables to `sections`/`relationships`. Code that joins edges to nodes must consult the active database's `schema_type` instead of hard-coding column names. `/api/kg/databases/activate` switches the active DB at runtime.
 
+## Persistence backends
+
+The Postgres+pgvector+G6+SAG cycle (see `.scientifix/plan_20260606T131226.md`) is introducing a second persistence backend alongside SQLite. The runtime selector is:
+
+```
+KG_PERSISTENCE_BACKEND=sqlite     # default; legacy DATABASE_PATH
+KG_PERSISTENCE_BACKEND=postgres   # reads + writes go to DATABASE_URL
+KG_PERSISTENCE_BACKEND=dual       # writes → sqlite; reads → postgres; parity drift logged to events.kind='read_parity_drift'
+```
+
+**Schema contract**: `docs/plans/sqlite-schema-inventory.md` declares the canonical column shape both backends share, plus the unified `events` table that absorbs SAG's `audit_log`, the originally-planned `audit_events`, and Phase 6's `read_parity_drift` event type (one table, `kind` discriminator).
+
+**Postgres on Termux**: native pgvector source build SIGILLs on Cortex-A715 during HNSW/ivfflat index builds. The supported path is Ubuntu via proot-distro with apt-installed `postgresql-18-pgvector` — full setup in `docs/plans/termux-postgres-install.md`. Backend connects via TCP loopback (`127.0.0.1:5433`).
+
+**SQLite schema bootstrap**: `backend/database.py:init_graph_schema(db_path)` idempotently creates `nodes`/`edges` tables and indexes. Called from `backend/tests/conftest.py` when `master-kg.db` isn't present (SAG removed the tracked seed). SAG tables are still created by `collaboration.py:_ensure_tables()` / `_ensure_sag_tables()` on `CollaborationManager.__init__`.
+
 ## Environment loading order
 
 `backend/main.py` and `backend/database.py` call `load_dotenv()` four times with `override=True` — **last one wins**:
@@ -81,7 +97,9 @@ Graph writes are funneled through three paths — do not bypass them from the fr
 3. root `.env.local`
 4. `backend/.env.local`
 
-Key vars: `DATABASE_PATH`, `CORS_ORIGINS`, `HOST`, `PORT`, `KG_EMBEDDING_PROVIDER`, `KG_GGUF_BGE_EMBED_URL`, `KG_GGUF_QWEN_EMBED_URL`, `GEMINI_API_KEY`, `LLAMA_SERVER`.
+Key vars: `DATABASE_PATH`, `DATABASE_URL`, `KG_PERSISTENCE_BACKEND`, `KG_PRIMARY_EMBEDDING_PROFILE`, `CORS_ORIGINS`, `HOST`, `PORT`, `KG_EMBEDDING_PROVIDER`, `KG_GGUF_BGE_EMBED_URL`, `KG_GGUF_QWEN_EMBED_URL`, `GEMINI_API_KEY`, `LLAMA_SERVER`.
+
+See `.env.example` for the canonical list with defaults and inline documentation.
 
 ## Conventions
 
