@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Edge, Node } from 'reactflow';
 import GraphView from './GraphView';
+import G6GraphView, { isG6RendererEnabled } from './G6GraphView';
 import ChatPanel from './ChatPanel';
 import ClaudeControlsPanel from './ClaudeControlsPanel';
 import ProposalReviewPanel from './ProposalReviewPanel';
@@ -753,6 +754,16 @@ const Layout: React.FC = () => {
               onReview={reviewProposal}
               onRefresh={refreshProposals}
               onRunGaps={runGapAnalysis}
+            />
+          ) : isG6RendererEnabled() ? (
+            <G6GraphView
+              key={`g6-${reloadKey}`}
+              reloadKey={reloadKey}
+              onElementClick={handleElementClick as (element: unknown, type: 'node' | 'edge') => void}
+              onPaneClick={handlePaneClick}
+              highlightNodes={highlightNodes}
+              selectedNodes={selectedNodes}
+              onSelectionChange={handleSelectionChange}
             />
           ) : (
             <GraphView
