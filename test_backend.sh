@@ -1,6 +1,36 @@
 #!/bin/bash
 # Comprehensive Backend Test Suite
-# Tests all API endpoints and validates responses
+# ─────────────────────────────────────────────────────────────────────────
+# Stage 11 — runs the pytest suite FIRST (139 tests; covers the full
+# SAG surface incl. directives, snapshot, runtime config, manager unit
+# tests) and ONLY proceeds to the legacy curl tests if pytest passes.
+#
+# The curl tests below are kept for now because they're a useful smoke
+# test against a *running* backend (pytest uses TestClient which doesn't
+# exercise the network layer). Eventually the curl block can be retired.
+# ─────────────────────────────────────────────────────────────────────────
+
+set -e
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+echo ""
+echo "═══════════════════════════════════════════════════════════════"
+echo " Stage 11 — pytest suite (primary)"
+echo "═══════════════════════════════════════════════════════════════"
+cd "$SCRIPT_DIR"
+python3 -m pytest backend/tests -q || {
+    echo ""
+    echo "❌ pytest failed — fix unit/integration tests before running"
+    echo "   the curl smoke tests against a live backend."
+    exit 1
+}
+echo "✅ pytest suite green"
+echo ""
+
+set +e
+echo "═══════════════════════════════════════════════════════════════"
+echo " Curl smoke tests (against running backend on $API_BASE)"
+echo "═══════════════════════════════════════════════════════════════"
 
 API_BASE="http://127.0.0.1:8000/api"
 PASSED=0
