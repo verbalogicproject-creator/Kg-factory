@@ -474,6 +474,111 @@ async def get_stats():
         raise HTTPException(status_code=500, detail=str(e))
 
 
+# ==================== GRAPH VIEW ENDPOINT ====================
+
+@app.get("/api/graph/view")
+async def get_graph_view(
+    graph_slug: Optional[str] = None,
+    include_metrics: bool = False,
+    include_betweenness: bool = False,
+    limit: int = 5000,
+):
+    """Single-call rendering payload for the topology canvas (G6 in
+    Commit 11). Bundles nodes + edges + saved positions + optional
+    centrality so the canvas mounts in one fetch instead of four.
+
+    Per Red Team #3, metrics are opt-in (`include_metrics=true`) and
+    betweenness is doubly-gated (`include_betweenness=true`) to avoid
+    74.7M-op Brandes runs on every page load of web-components.
+
+    Position state is currently SQLite-only (layout hasn't been pushed
+    into Postgres yet — Commit 14 may revisit). A missing positions
+    table is non-fatal: the canvas falls back to G6's force-layout.
+    """
+    slug = graph_slug or repo.active_graph_slug()
+    try:
+        nodes, total_nodes = repo.get_nodes(limit=limit)
+        # Edges grow with V × avg-degree; on web-components ~24x.
+        edges, total_edges = repo.get_edges(limit=limit * 24)
+
+        positions: List[Dict[str, Any]] = []
+        try:
+            conn = db.get_connection()
+            cursor = conn.cursor()
+            cursor.execute("SELECT node_id, x, y FROM node_positions")
+            positions = [
+                {"node_id": row[0], "x": row[1], "y": row[2]}
+                for row in cursor.fetchall()
+            ]
+            conn.close()
+        except Exception:
+            # node_positions may not exist on cold-start sqlite or in
+            # postgres-only mode. Canvas falls back to force-layout.
+            pass
+
+        payload: Dict[str, Any] = {
+            "graph_slug": slug,
+            "nodes": nodes,
+            "edges": edges,
+            "positions": positions,
+            "node_count": total_nodes,
+            "edge_count": total_edges,
+            "truncated": total_nodes > limit,
+        }
+
+        if include_metrics:
+            try:
+                import graph_analytics
+                payload["metrics"] = graph_analytics.compute_metrics(
+                    slug, include_betweenness=include_betweenness,
+                )
+            except Exception as exc:  # noqa: BLE001
+                payload["metrics"] = {"status": "unavailable", "error": str(exc)}
+
+        return payload
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+def _graph_view_summary() -> Dict[str, Any]:
+    """Slim summary for /api/snapshot — counts + top-degree nodes if any
+    cached metrics exist. Does NOT trigger a fresh compute on every
+    snapshot tick: snapshot fires per supervisor cycle (~seconds), and
+    a 1770-node degree run on every tick would dominate the CPU budget.
+
+    Reads from graphs.metrics_cache JSONB so a single nightly compute
+    or the canvas's first `?include_metrics=true` call is enough to
+    populate this for the duration of the cycle.
+    """
+    try:
+        stats = repo.get_stats()
+        slug = repo.active_graph_slug()
+        summary: Dict[str, Any] = {
+            "graph_slug": slug,
+            "node_count": stats.get("total_nodes", 0),
+            "edge_count": stats.get("total_edges", 0),
+        }
+        if repo.backend_mode() in ("postgres", "dual"):
+            try:
+                import graph_analytics
+                cached = graph_analytics._load_persisted_metrics(slug)
+                if cached:
+                    degree = cached.get("degree", {})
+                    top = sorted(
+                        degree.items(), key=lambda kv: kv[1], reverse=True,
+                    )[:5]
+                    summary["top_degree_nodes"] = [
+                        {"node_id": nid, "score": float(score)}
+                        for nid, score in top
+                    ]
+                    summary["metrics_computed_at"] = cached.get("computed_at")
+            except Exception:
+                pass
+        return summary
+    except Exception:
+        return {"node_count": 0, "edge_count": 0, "status": "unavailable"}
+
+
 # ==================== V1 GRAPH INTELLIGENCE ENDPOINTS ====================
 
 @app.get("/api/v1/capabilities")
@@ -1467,6 +1572,9 @@ async def get_snapshot(
       * directive_state — pause + bucket
       * profiles       — available + active
       * tier_policy    — defaults overlaid with active overrides
+      * graph_view     — slim topology summary (counts + top-degree nodes)
+                         so the supervisor can reason about graph shape
+                         without a separate /api/graph/view call
     """
     return {
         "context": collab.get_current_context(),
@@ -1486,6 +1594,7 @@ async def get_snapshot(
                 t: _directive_policy(t) for t in _UI_DIRECTIVE_TIER_DEFAULTS
             },
         },
+        "graph_view": _graph_view_summary(),
     }
 
 

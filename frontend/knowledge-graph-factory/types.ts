@@ -99,6 +99,41 @@ export interface ApiEdge {
   description?: string;
 }
 
+// Commit 9: single-fetch payload for the topology canvas (G6 in
+// Commit 11). Combines nodes + edges + positions + optional centrality
+// so the canvas mounts in one round-trip instead of four.
+export interface NodePosition {
+  node_id: string;
+  x: number;
+  y: number;
+}
+
+export interface GraphMetrics {
+  graph_slug?: string;
+  node_count?: number;
+  edge_count?: number;
+  centrality?: string;
+  degree?: Record<string, number>;
+  betweenness?: Record<string, number>;
+  betweenness_status?: string;
+  status?: string;
+  from_cache?: boolean;
+  computed_at?: number;
+  fallback_reason?: string;
+  error?: string;
+}
+
+export interface GraphView {
+  graph_slug: string;
+  nodes: ApiNode[];
+  edges: ApiEdge[];
+  positions: NodePosition[];
+  node_count: number;
+  edge_count: number;
+  truncated: boolean;
+  metrics?: GraphMetrics;
+}
+
 export interface ApiMessage {
   sender: 'user' | 'claude';
   message: string;

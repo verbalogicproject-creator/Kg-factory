@@ -7,6 +7,7 @@ import type {
   AppContext,
   EventsResponse,
   GapReport,
+  GraphView,
   ProfileActivateResponse,
   ProfileInfo,
   ProfilesResponse,
@@ -54,6 +55,20 @@ export const fetchNodes = async (params: { limit?: number } = {}): Promise<Nodes
 
 export const fetchEdges = async (params: { limit?: number } = {}): Promise<EdgesResponse> => {
   const response = await apiClient.get<EdgesResponse>('/edges', { params });
+  return response.data;
+};
+
+// Commit 9: single-fetch rendering payload for the topology canvas
+// (G6 in Commit 11). Replaces the legacy 4-call mount pattern
+// (fetchNodes + fetchEdges + fetchPositions + analytics) with one
+// round-trip. Metrics are opt-in to avoid 74.7M-op Brandes runs.
+export const fetchGraphView = async (params: {
+  graph_slug?: string;
+  include_metrics?: boolean;
+  include_betweenness?: boolean;
+  limit?: number;
+} = {}): Promise<GraphView> => {
+  const response = await apiClient.get<GraphView>('/graph/view', { params });
   return response.data;
 };
 
