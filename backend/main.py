@@ -8,7 +8,7 @@ FastAPI application providing:
 - Command execution interface
 """
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
+from fastapi import Depends, FastAPI, WebSocket, WebSocketDisconnect, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
@@ -27,6 +27,8 @@ from collaboration import CollaborationManager
 import kg_intelligence as intelligence
 import provider_router
 import rag_studio
+import sag_profiles
+from auth import verify_admin_key, verify_agent_key
 
 # Load environment variables
 load_dotenv()
@@ -63,6 +65,10 @@ app.add_middleware(
 # Initialize collaboration manager
 collab = CollaborationManager(DATABASE_PATH)
 
+# Expose the manager on app.state so FastAPI dependencies (auth.verify_agent_key)
+# can reach it without circular imports.
+app.state.collab = collab
+
 
 # ==================== PYDANTIC MODELS ====================
 
@@ -84,11 +90,29 @@ class ContextUpdate(BaseModel):
     view_mode: Optional[str] = None
     filters: Optional[Dict[str, Any]] = None
     user_message: Optional[str] = None
+    # SAG fields — when active_db / schema_type are omitted the backend
+    # tries to resolve them from kg_databases.json against DATABASE_PATH.
+    active_db: Optional[str] = None
+    schema_type: Optional[str] = None
+    viewport_bounds: Optional[Dict[str, Any]] = None
+    search_state: Optional[Dict[str, Any]] = None
+    undo_redo_history: Optional[List[Any]] = None
+    panel_state: Optional[Dict[str, Any]] = None
+    session_id: Optional[str] = None
+    active_profile: Optional[str] = None
 
 
 class ChatMessage(BaseModel):
     message: str
     context: Optional[Dict[str, Any]] = None
+
+
+class MarkMessagesReadRequest(BaseModel):
+    message_ids: List[int]
+
+
+class ProfileActivateRequest(BaseModel):
+    profile_name: str
 
 
 class CommandRequest(BaseModel):
@@ -99,7 +123,37 @@ class CommandRequest(BaseModel):
     reason: Optional[str] = None
 
 
+# Stage 8: user-facing decision payloads on /commands/{id}/approve|reject.
+# `note` is optional reviewer commentary — flows into the audit_log
+# request_payload field so future replays show why a decision was made.
+class CommandDecisionRequest(BaseModel):
+    note: Optional[str] = None
+
+
+# Stage 10a: UI directive request — agent asks the user's view to do
+# something visual/structural. The directive_type is one of the 14
+# entries below; params is an open dict because directive shapes vary
+# (scroll_to_node needs node_id, switch_task_tab needs tab_id, etc.).
+class UIDirectiveRequest(BaseModel):
+    directive_type: str
+    params: Optional[Dict[str, Any]] = None
+
+
+class DirectivePauseRequest(BaseModel):
+    paused: bool
+
+
 class ClaudeMessage(BaseModel):
+    message: str
+    highlight_nodes: Optional[List[str]] = None
+    action_required: bool = False
+
+
+# Stage 7: provider-neutral alias for ClaudeMessage. Identical shape; the
+# distinction is route + auth (X-Agent-Key required on /api/chat/agent).
+# Once Stage 9 retires the claude_response / /api/chat/claude legacy pair,
+# this becomes the sole inbound chat-from-agent contract.
+class AgentMessage(BaseModel):
     message: str
     highlight_nodes: Optional[List[str]] = None
     action_required: bool = False
@@ -751,6 +805,24 @@ async def reject_ai_proposal(proposal_id: str, request: ReviewProposalRequest):
 
 # ==================== COLLABORATION ENDPOINTS ====================
 
+def _resolve_active_db_meta() -> tuple[Optional[str], Optional[str]]:
+    """Match the running DATABASE_PATH against kg_databases.json and return
+    (database_id, schema_type) for the active database. Returns (None, None)
+    if no registered database matches the active path — common during tests
+    against a temp DB, and acceptable as the field is documented as optional.
+    """
+    try:
+        active_resolved = str(db.DATABASE_PATH.resolve())
+        registry = rag_studio.kg_databases()
+        for entry in registry.get("databases", []):
+            if entry.get("resolved_path") == active_resolved:
+                return entry.get("id"), entry.get("schema_type")
+    except Exception:
+        # Filesystem or JSON errors must not break /api/context.
+        pass
+    return None, None
+
+
 @app.get("/api/context")
 async def get_context():
     """Get current collaboration context (for Claude)"""
@@ -762,21 +834,41 @@ async def get_context():
 
 @app.post("/api/context")
 async def update_context(context: ContextUpdate):
-    """Update collaboration context (from user interactions)"""
+    """Update collaboration context (from user interactions). When the
+    caller does not supply active_db / schema_type, the backend resolves
+    them from kg_databases.json so the agent always sees which DB the
+    user is working against."""
     try:
+        active_db = context.active_db
+        schema_type = context.schema_type
+        if active_db is None or schema_type is None:
+            resolved_db, resolved_schema = _resolve_active_db_meta()
+            active_db = active_db or resolved_db
+            schema_type = schema_type or resolved_schema
+
         updated = collab.update_context(
             active_node=context.active_node,
             selected_nodes=context.selected_nodes,
             view_mode=context.view_mode,
             filters=context.filters,
-            user_message=context.user_message
+            user_message=context.user_message,
+            active_db=active_db,
+            schema_type=schema_type,
+            viewport_bounds=context.viewport_bounds,
+            search_state=context.search_state,
+            undo_redo_history=context.undo_redo_history,
+            panel_state=context.panel_state,
+            session_id=context.session_id,
+            active_profile=context.active_profile,
         )
 
-        # Broadcast context update to WebSocket clients
-        await collab.broadcast_message({
-            "type": "context_updated",
-            "context": updated
-        })
+        # Stage 9: dual-emit retired — only the versioned envelope ships.
+        envelope = collab._emit_event(
+            "context_updated",
+            {"context": updated},
+            active_profile=context.active_profile,
+        )
+        await collab.broadcast_message(envelope)
 
         return updated
     except Exception as e:
@@ -789,12 +881,20 @@ async def send_chat_message(message: ChatMessage):
     try:
         # Update context with user message if provided
         if message.context:
+            resolved_db, resolved_schema = _resolve_active_db_meta()
             collab.update_context(
                 active_node=message.context.get("active_node"),
                 selected_nodes=message.context.get("selected_nodes"),
                 view_mode=message.context.get("view_mode"),
                 filters=message.context.get("filters"),
-                user_message=message.message
+                user_message=message.message,
+                active_db=message.context.get("active_db") or resolved_db,
+                schema_type=message.context.get("schema_type") or resolved_schema,
+                viewport_bounds=message.context.get("viewport_bounds"),
+                search_state=message.context.get("search_state"),
+                panel_state=message.context.get("panel_state"),
+                session_id=message.context.get("session_id"),
+                active_profile=message.context.get("active_profile"),
             )
 
         # Add message to collaboration messages
@@ -804,11 +904,13 @@ async def send_chat_message(message: ChatMessage):
             highlight_nodes=[]
         )
 
-        # Broadcast to WebSocket clients
-        await collab.broadcast_message({
-            "type": "user_message",
-            "message": msg
-        })
+        # Stage 9: dual-emit retired — only the versioned envelope ships.
+        envelope = collab._emit_event(
+            "user_message",
+            {"message": msg},
+            active_profile=(message.context or {}).get("active_profile"),
+        )
+        await collab.broadcast_message(envelope)
 
         return {
             "message_id": msg["message_id"],
@@ -819,31 +921,100 @@ async def send_chat_message(message: ChatMessage):
         raise HTTPException(status_code=500, detail=str(e))
 
 
+async def _deliver_agent_chat(
+    agent_id: str,
+    message: str,
+    highlight_nodes: Optional[List[str]],
+    action_required: bool,
+) -> Dict[str, Any]:
+    """Shared handler for chat-from-agent messages.
+
+    Stage 7: both /api/chat/claude (legacy, unauth) and /api/chat/agent
+    (provider-neutral, X-Agent-Key required) funnel through here so the
+    persisted row and the broadcast envelopes are identical regardless of
+    route. We dual-emit BOTH event types during the transition:
+
+      * `claude_response` — legacy, existing consumers.
+      * `agent_response`  — provider-neutral, new consumers (and Stage 9's
+        survivor once `claude_response` is retired).
+
+    Each event type also dual-emits its legacy bare-dict frame alongside
+    the envelope, mirroring the Stage 4 pattern. So a single chat lands
+    four WebSocket frames during the transition window — Stage 9 collapses
+    this to one (agent_response envelope only).
+    """
+    msg = collab.add_message(
+        sender="claude",
+        message=message,
+        highlight_nodes=highlight_nodes,
+        action_required=action_required,
+        agent_id=agent_id,
+    )
+
+    base_payload = {
+        "agent_id": agent_id,
+        "message": msg["message"],
+        "highlight_nodes": msg["highlight_nodes"],
+        "action_required": msg["action_required"],
+        "timestamp": msg["timestamp"],
+    }
+
+    # Stage 9: legacy bare-dict frames retired. We still emit BOTH
+    # event types (claude_response + agent_response) per Stage 7 since
+    # the deprecation of claude_response is a separate downstream cut.
+    legacy_envelope = collab._emit_event("claude_response", base_payload)
+    await collab.broadcast_message(legacy_envelope)
+
+    neutral_envelope = collab._emit_event("agent_response", base_payload)
+    await collab.broadcast_message(neutral_envelope)
+
+    return {
+        "message_id": msg["message_id"],
+        "agent_id": agent_id,
+        "status": "delivered",
+        "timestamp": msg["timestamp"],
+    }
+
+
 @app.post("/api/chat/claude")
 async def send_claude_message(message: ClaudeMessage):
-    """Send message from Claude to user"""
+    """Send message from Claude to user (legacy alias for /api/chat/agent).
+
+    Stage 7: unauth-friendly, routes through the shared helper with the
+    bootstrap "claude-legacy" identity so the persisted row gets an
+    agent_id like every other agent message. Stage 9 will deprecate this.
+    """
     try:
-        msg = collab.add_message(
-            sender="claude",
+        return await _deliver_agent_chat(
+            agent_id="claude-legacy",
             message=message.message,
             highlight_nodes=message.highlight_nodes,
-            action_required=message.action_required
+            action_required=message.action_required,
         )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
-        # Broadcast to WebSocket clients
-        await collab.broadcast_message({
-            "type": "claude_response",
-            "message": msg["message"],
-            "highlight_nodes": msg["highlight_nodes"],
-            "action_required": msg["action_required"],
-            "timestamp": msg["timestamp"]
-        })
 
-        return {
-            "message_id": msg["message_id"],
-            "status": "delivered",
-            "timestamp": msg["timestamp"]
-        }
+@app.post("/api/chat/agent")
+async def send_agent_message(
+    message: AgentMessage,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Send message from an agent to the user — provider-neutral.
+
+    Stage 7: requires X-Agent-Key. The verified agent_id is used as the
+    message's agent identity (so the persisted row reflects exactly who
+    posted it). Behaves identically to /api/chat/claude otherwise — the
+    shared `_deliver_agent_chat` helper handles row insert and the
+    dual event-type / dual-shape broadcast.
+    """
+    try:
+        return await _deliver_agent_chat(
+            agent_id=agent_id,
+            message=message.message,
+            highlight_nodes=message.highlight_nodes,
+            action_required=message.action_required,
+        )
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -859,50 +1030,816 @@ async def get_messages(limit: int = 50):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@app.post("/api/command")
-async def execute_command(command: CommandRequest):
-    """Execute command from Claude"""
+@app.get("/api/messages/unread")
+async def get_unread_messages(
+    recipient: str = "agent",
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Get unread messages addressed to a recipient.
+
+    recipient="agent" (default) returns user-sent messages the agent has
+    not yet acknowledged. recipient="user" returns agent-sent messages
+    the UI has not yet displayed. Backed by CollaborationManager.get_unread_messages.
+
+    Requires X-Agent-Key header.
+    """
+    # CollaborationManager keys unread state by sender, where for_sender is
+    # the *requesting* party. "agent" and "claude" are equivalent here
+    # during the provider-neutral transition (Stage 7).
+    for_sender = "claude" if recipient in ("agent", "claude") else "user"
     try:
-        # Add command to queue
+        return {"messages": collab.get_unread_messages(for_sender=for_sender)}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/messages/read")
+async def mark_messages_read(
+    request: MarkMessagesReadRequest,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Mark a list of message ids as read. Idempotent — re-marking is a no-op.
+
+    Requires X-Agent-Key header.
+    """
+    try:
+        if not request.message_ids:
+            return {"marked_read": 0}
+        collab.mark_messages_read(request.message_ids)
+        return {"marked_read": len(request.message_ids)}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/profiles")
+async def list_profiles():
+    """List available Context Visibility Profiles and the currently
+    active one. Frontend uses this to populate the profile selector
+    dropdown in the Layout header."""
+    return {
+        "active_profile": sag_profiles.get_active_profile(),
+        "available_profiles": sag_profiles.list_profiles(),
+    }
+
+
+@app.post("/api/profile/activate")
+async def activate_profile(request: ProfileActivateRequest):
+    """Switch the active Context Visibility Profile. Emits a
+    `profile_changed` envelope so connected clients can sync their
+    local state (and so the event log records the moment of switch)."""
+    if not sag_profiles.has_profile(request.profile_name):
+        raise HTTPException(
+            status_code=404,
+            detail=f"unknown profile: {request.profile_name!r}",
+        )
+    previous = sag_profiles.get_active_profile()
+    sag_profiles.set_active_profile(request.profile_name)
+
+    envelope = collab._emit_event(
+        "profile_changed",
+        {
+            "previous": previous,
+            "active_profile": request.profile_name,
+            "available_profiles": sag_profiles.list_profiles(),
+        },
+        active_profile=request.profile_name,
+    )
+    # Stage 9: legacy bare-dict frame retired.
+    await collab.broadcast_message(envelope)
+    return {"active_profile": request.profile_name, "previous": previous}
+
+
+@app.get("/api/events")
+async def get_events(
+    since_sequence: int = 0,
+    limit: int = 100,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Catch-up: return envelope events with sequence > since_sequence,
+    ordered oldest-first.
+
+    Auth: X-Agent-Key required. Events expose strictly more data than
+    the unread message queue (full envelope log incl. context changes
+    and mutation history), so they inherit the same auth floor as the
+    Stage 3 endpoints. If a future replay UI needs frontend access,
+    revisit with a session-token or pass-through auth flow.
+    """
+    try:
+        return {
+            "events": collab.get_events_since(
+                since_sequence=since_sequence, limit=limit
+            )
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+def _command_target(cmd_type: str, node_id: Optional[str], edge_id: Optional[str]) -> str:
+    """Short, audit-friendly description of what a command touches."""
+    return f"{cmd_type}:{node_id or edge_id or 'new'}"
+
+
+@app.post("/api/command")
+async def propose_command(
+    command: CommandRequest,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Stage 8: agents propose commands; users approve them.
+
+    Authoritative behavior:
+      1. Verify X-Agent-Key (FastAPI dependency).
+      2. Resolve the verified agent's allowlist.
+      3. Check the active profile's allowlist (set_active_profile in
+         sag_profiles tracks the current selection).
+      4. Intersect them. If the requested command_type is in BOTH,
+         insert the proposal as `pending`, emit `command_proposed`,
+         and audit `allowed`. Otherwise audit `denied` + 403.
+      5. Return the pending id so the agent can reference it later.
+    """
+    try:
+        agent = collab.get_agent(agent_id) or {}
+        agent_allowed = set(agent.get("allowed_command_types") or [])
+        active_profile = sag_profiles.get_active_profile()
+        profile_def = sag_profiles.get_profile(active_profile)
+        profile_allowed_raw = profile_def.get("allowed_command_types", [])
+        if profile_allowed_raw == "*":
+            profile_allowed = agent_allowed  # wildcard ⇒ no profile-side restriction
+        else:
+            profile_allowed = set(profile_allowed_raw)
+
+        intersection = agent_allowed & profile_allowed
+        target = _command_target(command.command_type, command.node_id, command.edge_id)
+
+        if command.command_type not in intersection:
+            collab.write_audit(
+                agent_id=agent_id,
+                action="command_proposed",
+                target=target,
+                request_payload=command.model_dump(),
+                result="denied",
+                result_detail=(
+                    f"profile={active_profile} agent_allowed={sorted(agent_allowed)} "
+                    f"profile_allowed={sorted(profile_allowed)}"
+                ),
+            )
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    f"command_type {command.command_type!r} not in "
+                    f"agent ∩ profile allowlist (profile={active_profile})"
+                ),
+            )
+
+        # Emit the envelope FIRST so its event_id can be persisted on the
+        # command row, then insert the proposal row, then broadcast.
+        envelope_payload = {
+            "agent_id": agent_id,
+            "command_type": command.command_type,
+            "node_id": command.node_id,
+            "edge_id": command.edge_id,
+            "updates": command.updates,
+            "reason": command.reason,
+        }
+        envelope = collab._emit_event("command_proposed", envelope_payload)
+
         cmd_record = collab.add_command(
             command_type=command.command_type,
             node_id=command.node_id,
             edge_id=command.edge_id,
             updates=command.updates,
-            reason=command.reason
+            reason=command.reason,
+            agent_id=agent_id,
+            active_profile=active_profile,
+            proposal_event_id=envelope["event_id"],
         )
 
-        # Build full command dict for execution
-        cmd = {
+        # Stage 9: legacy bare-dict frame retired. Envelope payload is
+        # re-broadcast with the command_id injected — the command_id
+        # didn't exist when _emit_event ran (envelope predates the row).
+        await collab.broadcast_message({**envelope, "payload": {
+            **envelope_payload,
             "command_id": cmd_record["command_id"],
-            "command_type": command.command_type,
-            "node_id": command.node_id,
-            "edge_id": command.edge_id,
-            "updates": command.updates,
-            "reason": command.reason
-        }
+        }})
 
-        # Execute the command
-        result = await _execute_command(cmd)
-
-        # Update command status
-        collab.update_command_status(
-            cmd_record["command_id"],
-            "executed" if result["success"] else "failed",
-            str(result)
+        collab.write_audit(
+            agent_id=agent_id,
+            action="command_proposed",
+            target=target,
+            request_payload=command.model_dump(),
+            result="allowed",
+            result_detail=f"command_id={cmd_record['command_id']} profile={active_profile}",
         )
 
-        # Broadcast update to WebSocket clients
-        if result["success"]:
-            await collab.broadcast_message({
-                "type": "database_updated",
-                "changes": result.get("changes", []),
-                "reload_required": True
-            })
-
-        return result
+        return {
+            "success": True,
+            "command_id": cmd_record["command_id"],
+            "status": "pending",
+            "agent_id": agent_id,
+            "active_profile": active_profile,
+            "proposal_event_id": envelope["event_id"],
+            "message": (
+                f"Proposed; awaiting user approval (id={cmd_record['command_id']})"
+            ),
+        }
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/commands/pending")
+async def list_pending_commands(agent_id: str = Depends(verify_agent_key)):
+    """List pending proposals. Auth-gated so callers can scope to their
+    own proposals (UI uses this without auth via the bootstrap agent)."""
+    return {"commands": collab.get_pending_commands()}
+
+
+async def _run_approved_command(cmd_row: Dict[str, Any]) -> Dict[str, Any]:
+    """Execute a `pending` command after approval and broadcast the result.
+
+    Returns the result dict from `_execute_command` plus a `database_updated`
+    envelope side-effect on success. Status is rolled forward to
+    executed/failed and the execution event_id is stamped on the row.
+    """
+    exec_input = {
+        "command_id": cmd_row["command_id"],
+        "command_type": cmd_row["command_type"],
+        "node_id": cmd_row["node_id"],
+        "edge_id": cmd_row["edge_id"],
+        "updates": cmd_row["updates"],
+        "reason": cmd_row["reason"],
+    }
+    result = await _execute_command(exec_input)
+
+    if result.get("success"):
+        envelope_payload = {
+            "command_id": cmd_row["command_id"],
+            "agent_id": cmd_row.get("agent_id"),
+            "command_type": cmd_row["command_type"],
+            "changes": result.get("changes", []),
+        }
+        envelope = collab._emit_event("command_executed", envelope_payload)
+        collab.update_command_status(
+            cmd_row["command_id"],
+            "executed",
+            json_lib.dumps(result),
+            execution_event_id=envelope["event_id"],
+        )
+        # database_updated envelope so existing UI consumers refresh.
+        db_env = collab._emit_event(
+            "database_updated",
+            {
+                "changes": result.get("changes", []),
+                "reload_required": True,
+            },
+        )
+        # Stage 9: legacy bare-dict frames retired; only envelopes ship.
+        await collab.broadcast_message(envelope)
+        await collab.broadcast_message(db_env)
+    else:
+        collab.update_command_status(
+            cmd_row["command_id"],
+            "failed",
+            json_lib.dumps(result),
+        )
+    return result
+
+
+@app.post("/api/commands/{command_id}/approve")
+async def approve_command(command_id: int, decision: CommandDecisionRequest):
+    """User approves a pending proposal — the mutation runs now.
+
+    Currently unauth (the local frontend is the only caller); Stage 8 of
+    a future security pass can add a per-user token if needed. The
+    reviewer field is stamped 'user' to make that future swap clean.
+    """
+    cmd_row = collab.get_pending_command(command_id)
+    if cmd_row is None:
+        raise HTTPException(status_code=404, detail="command not found")
+    if cmd_row["status"] != "pending":
+        raise HTTPException(
+            status_code=409,
+            detail=f"command is {cmd_row['status']}, cannot approve",
+        )
+
+    collab.mark_command_reviewed(
+        command_id,
+        reviewer="user",
+        decision="approved",
+        decision_note=decision.note,
+    )
+    collab.write_audit(
+        agent_id=cmd_row.get("agent_id"),
+        action="command_approved",
+        target=_command_target(
+            cmd_row["command_type"], cmd_row.get("node_id"), cmd_row.get("edge_id")
+        ),
+        request_payload={"note": decision.note},
+        result="approved",
+        result_detail=f"command_id={command_id}",
+    )
+
+    # Stage 10b: ui_directive rows are dispatched as envelopes, not run
+    # through _execute_command (which only handles graph mutations).
+    if cmd_row.get("kind") == "ui_directive":
+        params = cmd_row.get("updates") or {}
+        directive_type = cmd_row["command_type"]
+        active_profile = sag_profiles.get_active_profile()
+        envelope = collab._emit_event(
+            "ui_directive",
+            {
+                "directive_type": directive_type,
+                "params": params,
+                "agent_id": cmd_row.get("agent_id"),
+                "tier": _directive_tier(directive_type) or "view_shift",
+                "policy": "approve",  # ran via the approval path
+                "approved_command_id": command_id,
+            },
+            active_profile=active_profile,
+        )
+        await collab.broadcast_message(envelope)
+        collab.update_command_status(
+            command_id, "executed", json_lib.dumps({"approved": True}),
+            execution_event_id=envelope["event_id"],
+        )
+        collab.write_audit(
+            agent_id=cmd_row.get("agent_id"),
+            action="ui_directive",
+            target=f"{directive_type}:{params.get('node_id') or params.get('tab') or '(no-target)'}",
+            request_payload=params,
+            result="dispatched",
+            result_detail=f"after_approval command_id={command_id}",
+        )
+        return {
+            "command_id": command_id,
+            "kind": "ui_directive",
+            "status": "executed",
+            "directive_type": directive_type,
+        }
+
+    result = await _run_approved_command(cmd_row)
+
+    collab.write_audit(
+        agent_id=cmd_row.get("agent_id"),
+        action="command_executed" if result.get("success") else "command_failed",
+        target=_command_target(
+            cmd_row["command_type"], cmd_row.get("node_id"), cmd_row.get("edge_id")
+        ),
+        request_payload=None,
+        result="executed" if result.get("success") else "failed",
+        result_detail=result.get("message") or result.get("error"),
+    )
+
+    return {
+        "command_id": command_id,
+        "status": "executed" if result.get("success") else "failed",
+        "result": result,
+    }
+
+
+@app.post("/api/commands/{command_id}/reject")
+async def reject_command(command_id: int, decision: CommandDecisionRequest):
+    """User rejects a pending proposal — no mutation runs."""
+    cmd_row = collab.get_pending_command(command_id)
+    if cmd_row is None:
+        raise HTTPException(status_code=404, detail="command not found")
+    if cmd_row["status"] != "pending":
+        raise HTTPException(
+            status_code=409,
+            detail=f"command is {cmd_row['status']}, cannot reject",
+        )
+
+    collab.mark_command_reviewed(
+        command_id,
+        reviewer="user",
+        decision="rejected",
+        decision_note=decision.note,
+    )
+
+    envelope = collab._emit_event(
+        "command_rejected",
+        {
+            "command_id": command_id,
+            "agent_id": cmd_row.get("agent_id"),
+            "command_type": cmd_row["command_type"],
+            "note": decision.note,
+        },
+    )
+    # Stage 9: legacy bare-dict frame retired.
+    await collab.broadcast_message(envelope)
+
+    collab.write_audit(
+        agent_id=cmd_row.get("agent_id"),
+        action="command_rejected",
+        target=_command_target(
+            cmd_row["command_type"], cmd_row.get("node_id"), cmd_row.get("edge_id")
+        ),
+        request_payload={"note": decision.note},
+        result="rejected",
+        result_detail=f"command_id={command_id}",
+    )
+
+    return {"command_id": command_id, "status": "rejected"}
+
+
+@app.get("/api/snapshot")
+async def get_snapshot(
+    audit_limit: int = 25,
+    events_limit: int = 50,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Stage 10b: one-shot supervisor read.
+
+    Returns enough state for a periodic-tick LLM (or human) to know what
+    has happened recently without making 5 separate REST calls. This is
+    the load-bearing surface for the 'cheap dumb workers + smart
+    supervisor' pattern from the intelligence-neutral deepdive thesis.
+
+    Payload:
+      * context        — current SAG context row (active_node, profile, ...)
+      * pending_commands — commands awaiting user approval
+      * recent_events  — newest envelope tail (since the supervisor's
+                         last seen sequence, capped by events_limit)
+      * recent_audit   — last N audit rows (newest first)
+      * agents         — registered agent roster (no key hashes)
+      * directive_state — pause + bucket
+      * profiles       — available + active
+      * tier_policy    — defaults overlaid with active overrides
+    """
+    return {
+        "context": collab.get_current_context(),
+        "pending_commands": collab.get_pending_commands(),
+        "recent_events": collab.get_events_since(0, limit=events_limit)[-events_limit:],
+        "recent_audit": collab.get_audit_log(limit=audit_limit),
+        "agents": collab.list_agents(),
+        "directive_state": collab.get_directive_rate_state(),
+        "profiles": {
+            "active": sag_profiles.get_active_profile(),
+            "available": sag_profiles.list_profiles(),
+        },
+        "tier_policy": {
+            "defaults": dict(_UI_DIRECTIVE_TIER_DEFAULTS),
+            "active_overrides": dict(_UI_DIRECTIVE_TIER_OVERRIDES),
+            "effective": {
+                t: _directive_policy(t) for t in _UI_DIRECTIVE_TIER_DEFAULTS
+            },
+        },
+    }
+
+
+@app.get("/api/audit")
+async def get_audit_log(
+    agent_id: Optional[str] = None,
+    action: Optional[str] = None,
+    limit: int = 100,
+    _admin: None = Depends(verify_admin_key),
+):
+    """Admin-only audit log. Gated by SAG_ADMIN_KEY env var via X-Admin-Key."""
+    return {
+        "entries": collab.get_audit_log(
+            agent_id=agent_id, action=action, limit=limit
+        )
+    }
+
+
+# ==================== Stage 10a: UI DIRECTIVES ====================
+#
+# The directive surface — agent issues "drive my view" commands.
+# Tier policy: read-only/selection/soft-structural auto-dispatch under
+# the active profile's allowlist; view-shift blocked by default until
+# the Stage 10b config panel flips it to auto or approve. Tier policy
+# is intentionally in-code here (not YAML) so it can't be loosened by
+# editing config — Stage 10b widens the override surface via DB-backed
+# runtime config, not file edits.
+
+_UI_DIRECTIVE_TIERS: Dict[str, str] = {
+    # Tier 1 — read-only navigation (canvas + page)
+    "scroll_to_node":        "read_only_nav",
+    "fit_view":              "read_only_nav",
+    "center_on_selection":   "read_only_nav",
+    "scroll_page":           "read_only_nav",  # Stage 10a+ page scroll
+    # Tier 2 — selection manipulation
+    "select_nodes":          "selection",
+    "add_to_selection":      "selection",
+    "clear_selection":       "selection",
+    # Tier 3 — soft structural (open/close panels)
+    "open_panel":            "soft_structural",
+    "close_panel":           "soft_structural",
+    "open_command_sheet":    "soft_structural",
+    "close_command_sheet":   "soft_structural",
+    "open_review_dock":      "soft_structural",
+    # Tier 4 — view-shift (changes the page/view-mode the user is on)
+    "switch_task_tab":       "view_shift",
+    "switch_view_mode":      "view_shift",
+}
+
+# Default tier behaviour in 10a. Stage 10b loads overrides from DB and
+# overlays them on top of this map. Values: "auto" | "approve" | "block".
+_UI_DIRECTIVE_TIER_DEFAULTS: Dict[str, str] = {
+    "read_only_nav":   "auto",
+    "selection":       "auto",
+    "soft_structural": "auto",
+    "view_shift":      "block",  # 10b unlocks
+}
+
+# Stage 10a+ (proto-10b): runtime in-process overrides. Stage 10b will
+# persist this in sag_runtime_config + expose a config-panel UI; for
+# Checkpoint C / AI-less dogfood we just need the override surface so
+# Tier 4 can be flipped to auto without restarting.
+_UI_DIRECTIVE_TIER_OVERRIDES: Dict[str, str] = {}
+
+
+def _directive_tier(directive_type: str) -> Optional[str]:
+    return _UI_DIRECTIVE_TIERS.get(directive_type)
+
+
+def _directive_policy(tier: str) -> str:
+    """Resolve the effective auto|approve|block policy for a tier.
+
+    Override map (in-memory) wins over the hardcoded defaults. Stage 10b
+    will persist overrides to a sag_runtime_config table.
+    """
+    if tier in _UI_DIRECTIVE_TIER_OVERRIDES:
+        return _UI_DIRECTIVE_TIER_OVERRIDES[tier]
+    return _UI_DIRECTIVE_TIER_DEFAULTS.get(tier, "block")
+
+
+class TierPolicyRequest(BaseModel):
+    tier: str
+    policy: str  # "auto" | "approve" | "block"
+
+
+def _load_persistent_tier_overrides() -> None:
+    """Stage 10b: load tier overrides from sag_runtime_config on startup.
+
+    Keys shaped `tier_policy:<tier>` with value `auto`|`approve`|`block`.
+    Unknown tiers or invalid policies are skipped (defensive — schema
+    drift between commits shouldn't crash the backend).
+    """
+    cfg = collab.runtime_config_all()
+    for key, value in cfg.items():
+        if not key.startswith("tier_policy:"):
+            continue
+        tier = key.split(":", 1)[1]
+        if tier in _UI_DIRECTIVE_TIER_DEFAULTS and value in ("auto", "approve", "block"):
+            _UI_DIRECTIVE_TIER_OVERRIDES[tier] = value
+
+
+def _load_persistent_bucket_config() -> None:
+    """Stage 10b: load rate-limit knobs from sag_runtime_config on startup."""
+    size_s = collab.runtime_config_get("directive_bucket_size")
+    refill_s = collab.runtime_config_get("directive_refill_per_sec")
+    try:
+        size = float(size_s) if size_s is not None else None
+        refill = float(refill_s) if refill_s is not None else None
+        if size is not None or refill is not None:
+            collab.configure_directive_bucket(
+                bucket_size=size, refill_per_sec=refill
+            )
+    except (TypeError, ValueError):
+        # Skip invalid persisted values rather than crashing startup.
+        pass
+
+
+@app.post("/api/agent/ui/tier-policy")
+async def set_tier_policy(
+    request: TierPolicyRequest,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Stage 10b: override the tier auto|approve|block policy, persistently.
+
+    Writes to sag_runtime_config so the override survives backend restarts.
+    Empty `policy` deletes the override (restores tier default).
+    """
+    if request.tier not in _UI_DIRECTIVE_TIER_DEFAULTS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"unknown tier {request.tier!r}",
+        )
+    if request.policy not in ("auto", "approve", "block"):
+        raise HTTPException(
+            status_code=400,
+            detail=f"policy must be auto|approve|block, got {request.policy!r}",
+        )
+    _UI_DIRECTIVE_TIER_OVERRIDES[request.tier] = request.policy
+    collab.runtime_config_set(
+        f"tier_policy:{request.tier}", request.policy, updated_by=agent_id
+    )
+    collab.write_audit(
+        agent_id=agent_id,
+        action="tier_policy",
+        target=request.tier,
+        request_payload={"tier": request.tier, "policy": request.policy},
+        result="updated",
+        result_detail=f"override map size={len(_UI_DIRECTIVE_TIER_OVERRIDES)}",
+    )
+    return {
+        "tier": request.tier,
+        "policy": request.policy,
+        "active_overrides": dict(_UI_DIRECTIVE_TIER_OVERRIDES),
+        "defaults": dict(_UI_DIRECTIVE_TIER_DEFAULTS),
+    }
+
+
+class BucketConfigRequest(BaseModel):
+    bucket_size: Optional[float] = None
+    refill_per_sec: Optional[float] = None
+
+
+@app.post("/api/agent/ui/rate-config")
+async def set_rate_config(
+    request: BucketConfigRequest,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Stage 10b: tune the token bucket. Either knob can be set
+    independently. Persisted via sag_runtime_config so it survives restart."""
+    if request.bucket_size is None and request.refill_per_sec is None:
+        raise HTTPException(400, detail="provide bucket_size and/or refill_per_sec")
+    collab.configure_directive_bucket(
+        bucket_size=request.bucket_size,
+        refill_per_sec=request.refill_per_sec,
+    )
+    if request.bucket_size is not None:
+        collab.runtime_config_set(
+            "directive_bucket_size", str(request.bucket_size), updated_by=agent_id
+        )
+    if request.refill_per_sec is not None:
+        collab.runtime_config_set(
+            "directive_refill_per_sec", str(request.refill_per_sec), updated_by=agent_id
+        )
+    collab.write_audit(
+        agent_id=agent_id, action="rate_config", target=None,
+        request_payload=request.model_dump(exclude_none=True),
+        result="updated", result_detail=None,
+    )
+    return collab.get_directive_rate_state()
+
+
+@app.get("/api/agent/ui/state")
+async def directive_state():
+    """Public read of pause + rate-bucket state. Used by the header
+    pause button + the Stage 10b config panel."""
+    return collab.get_directive_rate_state()
+
+
+@app.post("/api/agent/ui/pause")
+async def set_directive_pause(request: DirectivePauseRequest):
+    """Toggle the directive pause. Unauth: this is the user clicking the
+    pause button in their own UI, no key required (the only caller is the
+    local frontend). Emits an envelope so subscribers can react."""
+    collab.set_directives_paused(request.paused)
+    envelope = collab._emit_event(
+        "directive_pause_changed",
+        {"paused": request.paused},
+    )
+    await collab.broadcast_message(envelope)
+    collab.write_audit(
+        agent_id=None,
+        action="directive_pause",
+        target=None,
+        request_payload={"paused": request.paused},
+        result="paused" if request.paused else "resumed",
+        result_detail=None,
+    )
+    return collab.get_directive_rate_state()
+
+
+@app.post("/api/agent/ui")
+async def dispatch_ui_directive(
+    request: UIDirectiveRequest,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Stage 10a: agent issues a UI directive.
+
+    Order of checks (cheapest first, fail-fast on each):
+      1. Pause state — paused → 503, audit `paused`.
+      2. Unknown directive_type → 400 + audit `unknown`.
+      3. Profile allowlist (sag_profiles.is_directive_allowed) → 403 + audit `denied`.
+      4. Tier policy (auto|approve|block):
+           block   → 403 + audit `blocked_by_tier`
+           approve → 501 in 10a + audit `approve_required` (10b adds the queue)
+           auto    → continue
+      5. Rate limit (token bucket) → 429 + audit `throttled`.
+      6. Emit `ui_directive` envelope, audit `dispatched`, return 200.
+    """
+    target = f"{request.directive_type}:{(request.params or {}).get('node_id') or (request.params or {}).get('panel') or (request.params or {}).get('tab') or '(no-target)'}"
+    payload = {
+        "directive_type": request.directive_type,
+        "params": request.params or {},
+        "agent_id": agent_id,
+    }
+
+    if collab.directives_paused():
+        collab.write_audit(
+            agent_id=agent_id, action="ui_directive", target=target,
+            request_payload=payload, result="paused",
+            result_detail="directives paused by user",
+        )
+        raise HTTPException(status_code=503, detail="directives paused")
+
+    tier = _directive_tier(request.directive_type)
+    if tier is None:
+        collab.write_audit(
+            agent_id=agent_id, action="ui_directive", target=target,
+            request_payload=payload, result="unknown",
+            result_detail=f"unknown directive_type {request.directive_type!r}",
+        )
+        raise HTTPException(
+            status_code=400,
+            detail=f"unknown directive_type {request.directive_type!r}",
+        )
+
+    active_profile = sag_profiles.get_active_profile()
+    if not sag_profiles.is_directive_allowed(active_profile, request.directive_type):
+        collab.write_audit(
+            agent_id=agent_id, action="ui_directive", target=target,
+            request_payload=payload, result="denied",
+            result_detail=f"profile {active_profile} does not allow directive",
+        )
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                f"directive {request.directive_type!r} not in profile "
+                f"{active_profile!r}'s allowlist"
+            ),
+        )
+
+    policy = _directive_policy(tier)
+    if policy == "block":
+        collab.write_audit(
+            agent_id=agent_id, action="ui_directive", target=target,
+            request_payload=payload, result="blocked_by_tier",
+            result_detail=f"tier={tier}",
+        )
+        raise HTTPException(
+            status_code=403,
+            detail=f"tier {tier!r} currently blocked (configure via Stage 10b)",
+        )
+    if policy == "approve":
+        # Stage 10b: land in the review dock as a pending row alongside
+        # command proposals. Frontend renders directive proposals with a
+        # distinct verb but the approve/reject buttons reuse the existing
+        # /api/commands/{id}/approve|reject endpoints.
+        proposal_env = collab._emit_event(
+            "ui_directive_proposed",
+            payload,
+            active_profile=active_profile,
+        )
+        record = collab.add_directive_proposal(
+            directive_type=request.directive_type,
+            params=request.params,
+            agent_id=agent_id,
+            active_profile=active_profile,
+            proposal_event_id=proposal_env["event_id"],
+        )
+        await collab.broadcast_message({
+            **proposal_env,
+            "payload": {**payload, "command_id": record["command_id"]},
+        })
+        collab.write_audit(
+            agent_id=agent_id, action="ui_directive", target=target,
+            request_payload=payload, result="approve_required",
+            result_detail=f"command_id={record['command_id']} tier={tier}",
+        )
+        return {
+            "success": True,
+            "status": "pending",
+            "command_id": record["command_id"],
+            "kind": "ui_directive",
+            "directive_type": request.directive_type,
+            "tier": tier,
+            "policy": policy,
+            "proposal_event_id": proposal_env["event_id"],
+        }
+
+    # policy == "auto" — token bucket + dispatch
+    if not collab.consume_directive_token():
+        collab.write_audit(
+            agent_id=agent_id, action="ui_directive", target=target,
+            request_payload=payload, result="throttled",
+            result_detail="token bucket exhausted",
+        )
+        raise HTTPException(status_code=429, detail="rate limit exceeded")
+
+    envelope = collab._emit_event(
+        "ui_directive",
+        {**payload, "tier": tier, "policy": policy},
+        active_profile=active_profile,
+    )
+    await collab.broadcast_message(envelope)
+
+    collab.write_audit(
+        agent_id=agent_id, action="ui_directive", target=target,
+        request_payload=payload, result="dispatched",
+        result_detail=f"tier={tier} event_id={envelope['event_id']}",
+    )
+    return {
+        "success": True,
+        "directive_type": request.directive_type,
+        "tier": tier,
+        "policy": policy,
+        "event_id": envelope["event_id"],
+    }
 
 
 async def _execute_command(command: Dict[str, Any]) -> Dict[str, Any]:
@@ -1782,11 +2719,20 @@ async def startup_event():
     try:
         intelligence.ensure_intelligence_tables()
         rag_studio.ensure_tables()
+        collab._ensure_sag_tables()
+        sag_profiles.load_profiles(BACKEND_DIR / "sag_profiles.yaml")
+        # Stage 10b: rehydrate persistent runtime config (tier overrides
+        # + bucket knobs) from sag_runtime_config so restarts are silent.
+        _load_persistent_tier_overrides()
+        _load_persistent_bucket_config()
         stats = db.get_stats()
         print(f"Nodes: {stats['nodes']['total']}")
         print(f"Edges: {stats['edges']['total']}")
         print("Graph intelligence tables: ready")
         print("RAG Studio tables: ready")
+        print("SAG schema (events, agent_registry, audit_log): ready")
+        print(f"SAG profiles loaded: {[p['name'] for p in sag_profiles.list_profiles()]}")
+        print(f"Active profile: {sag_profiles.get_active_profile()}")
         print("Backend ready!")
     except Exception as e:
         print(f"Warning: Could not load stats: {e}")

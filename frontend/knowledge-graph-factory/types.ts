@@ -1,4 +1,86 @@
 
+// ─── SAG event envelope (Stage 4) ───────────────────────────────────────
+// Every SAG-aware WebSocket broadcast (and every GET /api/events row) is
+// wrapped in this envelope. Discriminate on `event_type` (envelope) vs
+// the legacy `type` field still emitted during the dual-emit transition.
+// Stage 5 narrows frontend consumers to this shape; Stage 9 retires the
+// legacy frames.
+export interface EventEnvelope<TPayload = Record<string, unknown>> {
+  event_id: string;
+  event_type: string;
+  sequence: number;
+  schema_version: string;
+  session_id: string;
+  timestamp: string;
+  active_profile: string | null;
+  payload: TPayload;
+}
+
+export interface EventsResponse {
+  events: EventEnvelope[];
+}
+
+// ─── SAG Context Visibility Profiles (Stage 6) ──────────────────────────
+// A Profile is a named policy that defines:
+//   - which context fields are exposed to the agent (visible_fields)
+//   - which command types the agent may request while this profile is
+//     active (allowed_command_types — enforced by Stage 8)
+// The active profile travels with every event envelope so the agent
+// knows what category of context it is currently seeing.
+export interface ProfileInfo {
+  name: string;
+  description: string;
+}
+
+export interface ProfilesResponse {
+  active_profile: string;
+  available_profiles: ProfileInfo[];
+}
+
+export interface ProfileActivateResponse {
+  active_profile: string;
+  previous: string;
+}
+
+// ─── Layout state vocab (shared between Layout, hooks, dispatcher) ──────
+export type StudioMode =
+  | 'rag-studio'
+  | 'edit'
+  | 'explore'
+  | 'gaps'
+  | 'rag'
+  | 'workflow'
+  | 'ai';
+
+export type TaskId = 'build' | 'graph' | 'query' | 'review' | 'more';
+
+// ─── Stage 10a: Agent UI Directives ──────────────────────────────────────
+// The directive surface — agent drives the user's view. The envelope's
+// payload carries directive_type + params + tier + policy. The frontend
+// dispatcher (Layout.tsx) switches on directive_type and reduces over
+// the host app's state setters (canvas, selection, panels, view-mode).
+export type UIDirectiveTier =
+  | 'read_only_nav'
+  | 'selection'
+  | 'soft_structural'
+  | 'view_shift';
+
+export interface UIDirectivePayload {
+  directive_type: string;
+  params: Record<string, unknown>;
+  agent_id: string;
+  tier: UIDirectiveTier;
+  policy: 'auto' | 'approve' | 'block';
+}
+
+export interface DirectiveRateState {
+  bucket_size: number;
+  tokens: number;
+  refill_per_sec: number;
+  paused: boolean;
+}
+
+
 export interface ApiNode {
   id: string;
   type: string;
@@ -21,6 +103,21 @@ export interface ApiMessage {
   sender: 'user' | 'claude';
   message: string;
   highlight_nodes?: string[];
+  timestamp: string;
+  agent_id?: string | null;
+}
+
+// ─── SAG provider-neutral chat message (Stage 7) ────────────────────────
+// `AgentMessage` is the wire-shape carried by both the new `agent_response`
+// envelope and (during the dual-event transition) the legacy `claude_response`
+// envelope. Backends fill `agent_id` from the verified X-Agent-Key on
+// /api/chat/agent, or with "claude-legacy" on the legacy /api/chat/claude
+// route. Stage 9 retires the claude_response form.
+export interface AgentMessage {
+  agent_id: string;
+  message: string;
+  highlight_nodes: string[];
+  action_required: boolean;
   timestamp: string;
 }
 

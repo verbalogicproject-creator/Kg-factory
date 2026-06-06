@@ -39,6 +39,7 @@ Examples:
         --type enables --weight 0.8 --description "Node1 enables Node2"
 """
 
+import os
 import requests
 import json
 import argparse
@@ -46,6 +47,23 @@ import sys
 from typing import Optional, List, Dict, Any
 
 API_BASE = "http://localhost:8000/api"
+
+# Stage 3+8 of SAG: agent-authenticated routes require X-Agent-Key.
+# /api/chat/claude is still unauthed (legacy alias), but /api/chat/agent
+# and /api/command require the bootstrap key. We read it from SAG_AGENT_KEY
+# (set by the user from backend/.sag-bootstrap-key after backend startup).
+SAG_AGENT_KEY = os.environ.get("SAG_AGENT_KEY", "").strip()
+
+
+def _agent_headers() -> Dict[str, str]:
+    """Return the auth header dict if SAG_AGENT_KEY is set, else empty.
+
+    Endpoints that *require* auth will return 401 if the env var is unset;
+    we let that surface to the user rather than silently dropping the
+    header — the new error message is the clearest possible signal that
+    the bootstrap key needs to be exported.
+    """
+    return {"X-Agent-Key": SAG_AGENT_KEY} if SAG_AGENT_KEY else {}
 
 
 def send_message(
@@ -61,9 +79,12 @@ def send_message(
             "action_required": action_required
         }
 
+        # /api/chat/claude is the legacy unauth alias; sending the header
+        # too costs nothing and prepares for /api/chat/agent later.
         response = requests.post(
             f"{API_BASE}/chat/claude",
             json=payload,
+            headers=_agent_headers(),
             timeout=5
         )
         response.raise_for_status()
@@ -82,40 +103,56 @@ def send_message(
         return False
 
 
+def _post_command(payload: Dict[str, Any], verb: str) -> bool:
+    """Shared submission path for all mutation subcommands.
+
+    Stage 8: /api/command is now propose-only. A successful POST returns
+    `status: "pending"` and a `command_id` — the actual mutation runs
+    after the user clicks Approve in the UI. We surface this clearly so
+    the operator doesn't think they failed.
+    """
+    try:
+        response = requests.post(
+            f"{API_BASE}/command",
+            json=payload,
+            headers=_agent_headers(),
+            timeout=5,
+        )
+        if response.status_code == 401:
+            print("❌ Auth failed (401). Export SAG_AGENT_KEY from "
+                  "backend/.sag-bootstrap-key and retry.")
+            return False
+        if response.status_code == 403:
+            print(f"⛔ Policy denied: {response.json().get('detail', '')}")
+            return False
+        response.raise_for_status()
+        result = response.json()
+
+        if result.get('success'):
+            print(f"📝 {verb} proposed (id={result['command_id']}); "
+                  "awaiting user approval in the Review panel.")
+            return True
+        else:
+            print(f"❌ {verb} failed: {result.get('error', 'Unknown error')}")
+            return False
+
+    except requests.exceptions.RequestException as e:
+        print(f"❌ Error during {verb}: {e}")
+        return False
+
+
 def update_node(
     node_id: str,
     updates: Dict[str, Any],
     reason: Optional[str] = None
 ) -> bool:
-    """Update a node"""
-    try:
-        payload = {
-            "command_type": "update_node",
-            "node_id": node_id,
-            "updates": updates,
-            "reason": reason or f"Updating node {node_id}"
-        }
-
-        response = requests.post(
-            f"{API_BASE}/command",
-            json=payload,
-            timeout=5
-        )
-        response.raise_for_status()
-        result = response.json()
-
-        if result.get('success'):
-            print(f"✅ {result['message']}")
-            if result.get('changes'):
-                print(f"   Changes: {', '.join(result['changes'])}")
-            return True
-        else:
-            print(f"❌ Update failed: {result.get('error', 'Unknown error')}")
-            return False
-
-    except requests.exceptions.RequestException as e:
-        print(f"❌ Error updating node: {e}")
-        return False
+    """Propose a node update."""
+    return _post_command({
+        "command_type": "update_node",
+        "node_id": node_id,
+        "updates": updates,
+        "reason": reason or f"Updating node {node_id}",
+    }, verb="update_node")
 
 
 def update_edge(
@@ -123,149 +160,52 @@ def update_edge(
     updates: Dict[str, Any],
     reason: Optional[str] = None
 ) -> bool:
-    """Update an edge"""
-    try:
-        payload = {
-            "command_type": "update_edge",
-            "edge_id": edge_id,
-            "updates": updates,
-            "reason": reason or f"Updating edge {edge_id}"
-        }
-
-        response = requests.post(
-            f"{API_BASE}/command",
-            json=payload,
-            timeout=5
-        )
-        response.raise_for_status()
-        result = response.json()
-
-        if result.get('success'):
-            print(f"✅ {result['message']}")
-            return True
-        else:
-            print(f"❌ Update failed: {result.get('error', 'Unknown error')}")
-            return False
-
-    except requests.exceptions.RequestException as e:
-        print(f"❌ Error updating edge: {e}")
-        return False
+    """Propose an edge update."""
+    return _post_command({
+        "command_type": "update_edge",
+        "edge_id": edge_id,
+        "updates": updates,
+        "reason": reason or f"Updating edge {edge_id}",
+    }, verb="update_edge")
 
 
 def create_node(node_data: Dict[str, Any]) -> bool:
-    """Create a new node"""
-    try:
-        payload = {
-            "command_type": "create_node",
-            "updates": node_data,
-            "reason": f"Creating new node: {node_data.get('name', node_data.get('id'))}"
-        }
-
-        response = requests.post(
-            f"{API_BASE}/command",
-            json=payload,
-            timeout=5
-        )
-        response.raise_for_status()
-        result = response.json()
-
-        if result.get('success'):
-            print(f"✅ {result['message']}")
-            return True
-        else:
-            print(f"❌ Creation failed: {result.get('error', 'Unknown error')}")
-            return False
-
-    except requests.exceptions.RequestException as e:
-        print(f"❌ Error creating node: {e}")
-        return False
+    """Propose a new node."""
+    return _post_command({
+        "command_type": "create_node",
+        "updates": node_data,
+        "reason": f"Creating new node: {node_data.get('name', node_data.get('id'))}",
+    }, verb="create_node")
 
 
 def create_edge(edge_data: Dict[str, Any]) -> bool:
-    """Create a new edge"""
-    try:
-        payload = {
-            "command_type": "create_edge",
-            "updates": edge_data,
-            "reason": f"Creating new edge from {edge_data.get('from_node')} to {edge_data.get('to_node')}"
-        }
-
-        response = requests.post(
-            f"{API_BASE}/command",
-            json=payload,
-            timeout=5
-        )
-        response.raise_for_status()
-        result = response.json()
-
-        if result.get('success'):
-            print(f"✅ {result['message']}")
-            return True
-        else:
-            print(f"❌ Creation failed: {result.get('error', 'Unknown error')}")
-            return False
-
-    except requests.exceptions.RequestException as e:
-        print(f"❌ Error creating edge: {e}")
-        return False
+    """Propose a new edge."""
+    return _post_command({
+        "command_type": "create_edge",
+        "updates": edge_data,
+        "reason": (
+            f"Creating new edge from {edge_data.get('from_node')} "
+            f"to {edge_data.get('to_node')}"
+        ),
+    }, verb="create_edge")
 
 
 def delete_node(node_id: str) -> bool:
-    """Delete a node"""
-    try:
-        payload = {
-            "command_type": "delete_node",
-            "node_id": node_id,
-            "reason": f"Deleting node {node_id}"
-        }
-
-        response = requests.post(
-            f"{API_BASE}/command",
-            json=payload,
-            timeout=5
-        )
-        response.raise_for_status()
-        result = response.json()
-
-        if result.get('success'):
-            print(f"✅ {result['message']}")
-            return True
-        else:
-            print(f"❌ Deletion failed: {result.get('error', 'Unknown error')}")
-            return False
-
-    except requests.exceptions.RequestException as e:
-        print(f"❌ Error deleting node: {e}")
-        return False
+    """Propose a node deletion."""
+    return _post_command({
+        "command_type": "delete_node",
+        "node_id": node_id,
+        "reason": f"Deleting node {node_id}",
+    }, verb="delete_node")
 
 
 def delete_edge(edge_id: str) -> bool:
-    """Delete an edge"""
-    try:
-        payload = {
-            "command_type": "delete_edge",
-            "edge_id": edge_id,
-            "reason": f"Deleting edge {edge_id}"
-        }
-
-        response = requests.post(
-            f"{API_BASE}/command",
-            json=payload,
-            timeout=5
-        )
-        response.raise_for_status()
-        result = response.json()
-
-        if result.get('success'):
-            print(f"✅ {result['message']}")
-            return True
-        else:
-            print(f"❌ Deletion failed: {result.get('error', 'Unknown error')}")
-            return False
-
-    except requests.exceptions.RequestException as e:
-        print(f"❌ Error deleting edge: {e}")
-        return False
+    """Propose an edge deletion."""
+    return _post_command({
+        "command_type": "delete_edge",
+        "edge_id": edge_id,
+        "reason": f"Deleting edge {edge_id}",
+    }, verb="delete_edge")
 
 
 def main():

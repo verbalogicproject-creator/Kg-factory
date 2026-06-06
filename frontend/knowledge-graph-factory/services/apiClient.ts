@@ -5,7 +5,11 @@ import type {
   ApiEdge,
   ApiMessage,
   AppContext,
+  EventsResponse,
   GapReport,
+  ProfileActivateResponse,
+  ProfileInfo,
+  ProfilesResponse,
   RagResult,
   AiProposal,
   KgDatabasesResponse,
@@ -70,6 +74,205 @@ export const sendMessage = async (message: string, context: Partial<AppContext>)
 
 export const fetchMessages = async (limit = 50): Promise<MessagesResponse> => {
   const response = await apiClient.get<MessagesResponse>('/messages', { params: { limit } });
+  return response.data;
+};
+
+// Stage 5: SAG event log catch-up. Backed by GET /api/events which
+// requires X-Agent-Key (Stage 3 auth floor). For now the caller passes
+// in an agent key; future stage will plumb a key-storage UI.
+export const fetchEvents = async (
+  sinceSequence = 0,
+  limit = 100,
+  agentKey?: string,
+): Promise<EventsResponse> => {
+  const response = await apiClient.get<EventsResponse>('/events', {
+    params: { since_sequence: sinceSequence, limit },
+    headers: agentKey ? { 'X-Agent-Key': agentKey } : undefined,
+  });
+  return response.data;
+};
+
+// Stage 6: Context Visibility Profiles. fetchProfiles returns the
+// available profile list + the currently-active one; activateProfile
+// switches and emits a profile_changed envelope.
+export const fetchProfiles = async (): Promise<ProfilesResponse> => {
+  const response = await apiClient.get<ProfilesResponse>('/profiles');
+  return response.data;
+};
+
+export const activateProfile = async (
+  profileName: string,
+): Promise<ProfileActivateResponse> => {
+  const response = await apiClient.post<ProfileActivateResponse>(
+    '/profile/activate',
+    { profile_name: profileName },
+  );
+  return response.data;
+};
+
+// ─── Stage 8/9: command-proposal review flow ─────────────────────────────
+// Agents POST /api/command (X-Agent-Key required) and get back a
+// pending command_id. The frontend fetches that pending list, lets the
+// user click Approve or Reject, and the backend runs the mutation then.
+// GET /api/commands/pending requires X-Agent-Key — the UI uses the
+// bootstrap key resolved from a meta tag / env. For now the simplest
+// path is: pass the user-visible bootstrap key as a header, optional.
+
+export interface PendingCommand {
+  command_id: number;
+  command_type: string;
+  node_id: string | null;
+  edge_id: string | null;
+  updates: Record<string, unknown>;
+  reason: string | null;
+  timestamp: string;
+  agent_id: string | null;
+  active_profile: string | null;
+  proposal_event_id: string | null;
+}
+
+export interface PendingCommandsResponse {
+  commands: PendingCommand[];
+}
+
+export interface CommandDecisionResponse {
+  command_id: number;
+  status: 'executed' | 'failed' | 'rejected';
+  result?: unknown;
+}
+
+export const fetchPendingCommands = async (
+  agentKey?: string,
+): Promise<PendingCommandsResponse> => {
+  const response = await apiClient.get<PendingCommandsResponse>(
+    '/commands/pending',
+    {
+      headers: agentKey ? { 'X-Agent-Key': agentKey } : undefined,
+    },
+  );
+  return response.data;
+};
+
+export const approveCommand = async (
+  commandId: number,
+  note?: string,
+): Promise<CommandDecisionResponse> => {
+  const response = await apiClient.post<CommandDecisionResponse>(
+    `/commands/${commandId}/approve`,
+    { note: note ?? null },
+  );
+  return response.data;
+};
+
+export const rejectCommand = async (
+  commandId: number,
+  note?: string,
+): Promise<CommandDecisionResponse> => {
+  const response = await apiClient.post<CommandDecisionResponse>(
+    `/commands/${commandId}/reject`,
+    { note: note ?? null },
+  );
+  return response.data;
+};
+
+// ─── Stage 10a: UI directive control wrappers ────────────────────────────
+// The frontend doesn't *issue* directives (that's the agent's job from
+// CLI/MCP); it only reads the pause/rate state and toggles the pause.
+// Dispatch happens via the WebSocket ui_directive envelope.
+
+import type { DirectiveRateState } from '../types';
+
+export const fetchDirectiveState = async (): Promise<DirectiveRateState> => {
+  const response = await apiClient.get<DirectiveRateState>('/agent/ui/state');
+  return response.data;
+};
+
+export const setDirectivePause = async (
+  paused: boolean,
+): Promise<DirectiveRateState> => {
+  const response = await apiClient.post<DirectiveRateState>(
+    '/agent/ui/pause',
+    { paused },
+  );
+  return response.data;
+};
+
+// ─── Stage 10b: Claude Controls + snapshot ──────────────────────────────
+
+export type TierName = 'read_only_nav' | 'selection' | 'soft_structural' | 'view_shift';
+export type TierPolicy = 'auto' | 'approve' | 'block';
+
+export interface TierPolicyResponse {
+  tier: TierName;
+  policy: TierPolicy;
+  active_overrides: Record<TierName, TierPolicy>;
+  defaults: Record<TierName, TierPolicy>;
+}
+
+export const setTierPolicy = async (
+  tier: TierName,
+  policy: TierPolicy,
+  agentKey?: string,
+): Promise<TierPolicyResponse> => {
+  const response = await apiClient.post<TierPolicyResponse>(
+    '/agent/ui/tier-policy',
+    { tier, policy },
+    { headers: agentKey ? { 'X-Agent-Key': agentKey } : undefined },
+  );
+  return response.data;
+};
+
+export const setRateConfig = async (
+  config: { bucket_size?: number; refill_per_sec?: number },
+  agentKey?: string,
+): Promise<DirectiveRateState> => {
+  const response = await apiClient.post<DirectiveRateState>(
+    '/agent/ui/rate-config',
+    config,
+    { headers: agentKey ? { 'X-Agent-Key': agentKey } : undefined },
+  );
+  return response.data;
+};
+
+export interface SnapshotResponse {
+  context: Record<string, unknown>;
+  pending_commands: PendingCommand[];
+  recent_events: Array<Record<string, unknown>>;
+  recent_audit: Array<{
+    id: number;
+    timestamp: string;
+    agent_id: string | null;
+    action: string;
+    target: string | null;
+    result: string | null;
+    result_detail: string | null;
+  }>;
+  agents: Array<{
+    agent_id: string;
+    display_name: string;
+    permission_tier: string;
+    allowed_command_types: string[];
+    last_seen: string | null;
+    active: boolean;
+  }>;
+  directive_state: DirectiveRateState;
+  profiles: {
+    active: string;
+    available: ProfileInfo[];
+  };
+  tier_policy: {
+    defaults: Record<TierName, TierPolicy>;
+    active_overrides: Record<string, TierPolicy>;
+    effective: Record<TierName, TierPolicy>;
+  };
+}
+
+export const fetchSnapshot = async (
+  agentKey?: string,
+): Promise<SnapshotResponse> => {
+  const response = await apiClient.get<SnapshotResponse>('/snapshot', {
+    headers: agentKey ? { 'X-Agent-Key': agentKey } : undefined,
+  });
   return response.data;
 };
 

@@ -1,0 +1,98 @@
+# SAG Context Visibility Profiles
+#
+# Each profile defines:
+#   - visible_fields: allowlist of collaboration_context field names that
+#                     flow through to the agent in `context_updated`
+#                     envelope payloads. "*" means all fields visible.
+#   - allowed_command_types: allowlist of command_type values the agent
+#                            may REQUEST while this profile is active.
+#                            "*" means all command types allowed. Used by
+#                            Stage 8's command-review flow; intersected
+#                            with the agent's per-tier allowlist.
+#   - allowed_ui_directives: Stage 10a — allowlist of directive_type
+#                            values the agent may dispatch via
+#                            POST /api/agent/ui. "*" allows all. Tier
+#                            classification (auto/approve/block) is
+#                            separately governed by the runtime config
+#                            panel; the profile is the BLANKET gate.
+#   - description: human-readable summary for the UI selector.
+#
+# The "default" profile is mandatory — the loader raises at startup if
+# it is missing. Switching profile emits a `profile_changed` envelope.
+
+profiles:
+  default:
+    description: "Full visibility, propose-only mutations (no deletes), full directive surface."
+    visible_fields: "*"
+    allowed_command_types:
+      - create_node
+      - create_edge
+      - update_node
+      - update_edge
+    # All 14 Stage 10a directives — Tier 1+2+3 will auto-dispatch;
+    # Tier 4 view-shift entries here are no-ops until Stage 10b's
+    # config panel unlocks them via per-tier behavior override.
+    allowed_ui_directives:
+      - scroll_to_node
+      - fit_view
+      - center_on_selection
+      - scroll_page
+      - select_nodes
+      - add_to_selection
+      - clear_selection
+      - open_panel
+      - close_panel
+      - open_command_sheet
+      - close_command_sheet
+      - open_review_dock
+      - switch_task_tab
+      - switch_view_mode
+
+  schema_focus:
+    description: "Agent sees schema/structure only; no navigation telemetry."
+    visible_fields:
+      - active_node
+      - selected_nodes
+      - active_db
+      - schema_type
+      - user_message
+    allowed_command_types:
+      - create_edge
+      - update_node
+    allowed_ui_directives:
+      - scroll_to_node
+      - fit_view
+      - select_nodes
+      - clear_selection
+
+  chat_only:
+    description: "Agent sees only chat messages — no graph state, no mutations, no UI control."
+    visible_fields:
+      - user_message
+    allowed_command_types: []
+    # Empty list = chat_only blocks every directive. Switching to this
+    # profile is the equivalent of the pause button for the directive
+    # surface (and Stage 8's commands + Stage 6's context).
+    allowed_ui_directives: []
+
+  minimal:
+    description: "Pure observation: active node + chat, no mutations, scroll-only directives."
+    visible_fields:
+      - active_node
+      - user_message
+    allowed_command_types: []
+    allowed_ui_directives:
+      - scroll_to_node
+      - fit_view
+
+  full_telemetry:
+    description: "Everything visible, every mutation type permitted, all directives allowed. Debug/replay use."
+    visible_fields: "*"
+    allowed_command_types:
+      - create_node
+      - create_edge
+      - update_node
+      - update_edge
+      - delete_node
+      - delete_edge
+    allowed_ui_directives: "*"

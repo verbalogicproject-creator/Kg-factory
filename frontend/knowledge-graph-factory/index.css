@@ -1155,6 +1155,41 @@ textarea {
   height: 18px;
 }
 
+/* Stage-6 follow-up: clearer close affordance — adds text next to the X
+   so the button is recognizable even when the corner is partially
+   occluded by mobile browser chrome. */
+.kg-command-header .kg-command-close {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  min-height: 44px;
+  padding: 0 14px;
+  background: rgba(244, 67, 54, 0.16);
+  color: #fff;
+  border: 1px solid rgba(244, 67, 54, 0.4);
+  border-radius: 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.kg-command-header .kg-command-close:hover,
+.kg-command-header .kg-command-close:focus-visible {
+  background: rgba(244, 67, 54, 0.28);
+  outline: none;
+}
+
+/* Backdrop behind the open chat sheet — tap anywhere outside the sheet
+   to close. Slightly dimmed so the user can still see the canvas. */
+.kg-command-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 44;
+  background: rgba(8, 12, 18, 0.45);
+  backdrop-filter: blur(1px);
+  cursor: pointer;
+}
+
 .kg-command-sheet .flex {
   display: flex;
 }
@@ -1425,4 +1460,521 @@ textarea {
   .rag-pipeline-card:nth-child(7) {
     grid-column: span 2;
   }
+}
+
+
+/* Stage 9 — SAG ProposalReviewPanel floating dock */
+.kg-review-dock {
+  position: fixed;
+  right: 1rem;
+  bottom: 5.25rem; /* sit above the kg-command-button */
+  z-index: 48;
+  max-width: min(420px, calc(100vw - 1.5rem));
+  max-height: 60vh;
+  overflow-y: auto;
+  background: rgba(15, 17, 22, 0.96);
+  color: #f4f6fb;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  box-shadow: 0 18px 32px rgba(0, 0, 0, 0.45);
+  font-size: 0.85rem;
+  backdrop-filter: blur(10px);
+}
+
+.kg-review-dock-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.kg-review-dock-header h2 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.kg-review-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  background: rgba(255, 159, 67, 0.2);
+  color: #ffb066;
+  border: 1px solid rgba(255, 159, 67, 0.35);
+}
+
+.kg-review-toggle {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: inherit;
+  padding: 0.25rem 0.7rem;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.kg-review-toggle:hover { background: rgba(255, 255, 255, 0.08); }
+
+.kg-review-list {
+  list-style: none;
+  margin: 0;
+  padding: 0.5rem 0.75rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.kg-review-row {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 10px;
+  padding: 0.6rem 0.7rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.kg-review-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.kg-review-cmd-type {
+  font-weight: 600;
+  padding: 0.1rem 0.45rem;
+  border-radius: 5px;
+  background: rgba(139, 168, 255, 0.18);
+  color: #b9caff;
+  font-size: 0.75rem;
+}
+
+.kg-review-target {
+  font-family: ui-monospace, "JetBrains Mono", "SF Mono", monospace;
+  font-size: 0.75rem;
+  color: #d6d9e2;
+  overflow-wrap: anywhere;
+}
+
+.kg-review-agent {
+  margin-left: auto;
+  font-size: 0.65rem;
+  color: #8b95ac;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.kg-review-reason {
+  margin: 0;
+  font-size: 0.75rem;
+  color: #c7cbd6;
+}
+
+.kg-review-updates {
+  margin: 0;
+  padding: 0.4rem 0.55rem;
+  background: rgba(0, 0, 0, 0.35);
+  border-radius: 6px;
+  font-size: 0.7rem;
+  font-family: ui-monospace, "JetBrains Mono", "SF Mono", monospace;
+  color: #e2e6f0;
+  max-height: 110px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.kg-review-note {
+  width: 100%;
+  padding: 0.4rem 0.55rem;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  color: inherit;
+  font-size: 0.75rem;
+}
+
+.kg-review-note:focus {
+  outline: none;
+  border-color: rgba(139, 168, 255, 0.6);
+}
+
+.kg-review-error {
+  margin: 0;
+  color: #ff8888;
+  font-size: 0.7rem;
+}
+
+.kg-review-actions {
+  display: flex;
+  gap: 0.45rem;
+}
+
+.kg-review-approve,
+.kg-review-reject {
+  flex: 1;
+  border: none;
+  padding: 0.45rem 0.55rem;
+  border-radius: 7px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  min-height: 36px;
+}
+
+.kg-review-approve {
+  background: linear-gradient(180deg, #2dd17a, #1e9d5d);
+  color: #06140e;
+}
+
+.kg-review-approve:hover { filter: brightness(1.05); }
+
+.kg-review-reject {
+  background: rgba(255, 99, 99, 0.15);
+  color: #ff8a8a;
+  border: 1px solid rgba(255, 99, 99, 0.4);
+}
+
+.kg-review-reject:hover { background: rgba(255, 99, 99, 0.22); }
+
+.kg-review-approve:disabled,
+.kg-review-reject:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+
+
+/* Stage 10a — Agent UI Directives: flash, pause button, driving badge */
+@keyframes kg-directive-pulse {
+  0%   { box-shadow: 0 0 0 0 rgba(139, 168, 255, 0.85); }
+  60%  { box-shadow: 0 0 0 14px rgba(139, 168, 255, 0.0); }
+  100% { box-shadow: 0 0 0 0 rgba(139, 168, 255, 0.0); }
+}
+
+.kg-directive-flash {
+  animation: kg-directive-pulse 0.65s ease-out forwards;
+  outline: 2px solid rgba(139, 168, 255, 0.9) !important;
+  outline-offset: 2px;
+  transition: outline-color 0.3s ease;
+}
+
+.kg-directive-pause {
+  background: rgba(139, 168, 255, 0.12);
+  border: 1px solid rgba(139, 168, 255, 0.32);
+  color: #b9caff;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+  min-height: 32px;
+}
+
+.kg-directive-pause:hover { background: rgba(139, 168, 255, 0.22); }
+
+.kg-directive-pause.is-paused {
+  background: rgba(255, 99, 99, 0.18);
+  border-color: rgba(255, 99, 99, 0.45);
+  color: #ff9a9a;
+}
+
+.kg-directive-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(45, 209, 122, 0.18);
+  border: 1px solid rgba(45, 209, 122, 0.45);
+  color: #6fe9a4;
+  font-size: 12px;
+  font-weight: 600;
+  animation: kg-driving-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes kg-driving-pulse {
+  0%,   100% { opacity: 0.85; }
+  50%        { opacity: 1; transform: scale(1.02); }
+}
+
+
+/* Stage 10b — Claude Controls panel + key input */
+.kg-agent-key-input {
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #f4f6fb;
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-family: ui-monospace, monospace;
+  width: 140px;
+  min-height: 32px;
+}
+.kg-agent-key-input:focus {
+  outline: none;
+  border-color: rgba(139, 168, 255, 0.6);
+}
+
+.kg-controls-button {
+  background: rgba(168, 139, 255, 0.14);
+  border: 1px solid rgba(168, 139, 255, 0.34);
+  color: #cbb9ff;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+  min-height: 32px;
+}
+.kg-controls-button:hover { background: rgba(168, 139, 255, 0.22); }
+.kg-controls-button.is-open {
+  background: rgba(168, 139, 255, 0.32);
+  border-color: rgba(168, 139, 255, 0.6);
+}
+
+.kg-controls-sheet {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(440px, 100vw);
+  background: rgba(13, 15, 20, 0.97);
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: -8px 0 24px rgba(0, 0, 0, 0.5);
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  color: #f4f6fb;
+  overflow: hidden;
+  backdrop-filter: blur(14px);
+}
+
+.kg-controls-sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.85rem 1.1rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.kg-controls-sheet-header h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+.kg-controls-close {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: inherit;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 18px;
+  line-height: 1;
+}
+.kg-controls-close:hover { background: rgba(255, 255, 255, 0.06); }
+
+.kg-controls-panel {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0.6rem 1rem 1.5rem;
+  font-size: 0.85rem;
+}
+.kg-controls-empty {
+  padding: 1rem;
+  color: #8b95ac;
+}
+.kg-controls-error {
+  background: rgba(255, 99, 99, 0.12);
+  border: 1px solid rgba(255, 99, 99, 0.35);
+  color: #ff8a8a;
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  margin: 0 0 0.75rem;
+  font-size: 0.75rem;
+}
+
+.kg-controls-section {
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  padding: 0.75rem 0;
+}
+.kg-controls-section:first-of-type { border-top: none; }
+.kg-controls-section-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 0.55rem;
+  gap: 0.5rem;
+}
+.kg-controls-section-header h3 {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #b9caff;
+}
+.kg-controls-hint {
+  color: #8b95ac;
+  font-size: 0.72rem;
+}
+.kg-controls-hint code {
+  font-family: ui-monospace, monospace;
+  background: rgba(255, 255, 255, 0.08);
+  padding: 1px 5px;
+  border-radius: 3px;
+  color: #d6d9e2;
+}
+
+.kg-controls-tier-list,
+.kg-controls-agent-list,
+.kg-controls-audit-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.kg-controls-tier-row {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 8px;
+  padding: 0.55rem 0.7rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.kg-controls-tier-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.kg-controls-tier-info strong { font-size: 0.8rem; }
+
+.kg-controls-tier-toggle {
+  display: inline-flex;
+  background: rgba(0, 0, 0, 0.35);
+  border-radius: 7px;
+  padding: 2px;
+  gap: 2px;
+}
+.kg-controls-toggle {
+  border: none;
+  background: transparent;
+  color: #aab3c5;
+  padding: 4px 8px;
+  border-radius: 5px;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  cursor: pointer;
+  min-height: 26px;
+}
+.kg-controls-toggle:disabled { opacity: 0.5; cursor: not-allowed; }
+.kg-controls-toggle.is-active.kg-controls-toggle--auto    { background: rgba(45, 209, 122, 0.25); color: #6fe9a4; }
+.kg-controls-toggle.is-active.kg-controls-toggle--approve { background: rgba(255, 159, 67, 0.25); color: #ffb066; }
+.kg-controls-toggle.is-active.kg-controls-toggle--block   { background: rgba(255, 99, 99, 0.25);  color: #ff9a9a; }
+
+.kg-controls-rate-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+.kg-controls-rate-row label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.7rem;
+  color: #aab3c5;
+}
+.kg-controls-rate-row input {
+  width: 80px;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #f4f6fb;
+  padding: 4px 7px;
+  border-radius: 5px;
+  font-size: 0.8rem;
+}
+.kg-controls-apply {
+  background: rgba(139, 168, 255, 0.2);
+  border: 1px solid rgba(139, 168, 255, 0.4);
+  color: #b9caff;
+  padding: 5px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.78rem;
+}
+.kg-controls-apply:hover { background: rgba(139, 168, 255, 0.3); }
+.kg-controls-apply:disabled { opacity: 0.5; }
+
+.kg-controls-agent {
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 6px;
+  padding: 0.5rem 0.7rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.kg-controls-audit-filter {
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: inherit;
+  padding: 3px 7px;
+  border-radius: 5px;
+  font-size: 0.7rem;
+  width: 110px;
+}
+
+.kg-controls-audit-row {
+  display: grid;
+  grid-template-columns: 50px 1fr 1fr auto;
+  gap: 6px;
+  align-items: center;
+  font-family: ui-monospace, monospace;
+  font-size: 0.7rem;
+  padding: 3px 6px;
+  border-radius: 4px;
+  border-left: 2px solid transparent;
+}
+.kg-controls-audit-row--dispatched,
+.kg-controls-audit-row--executed,
+.kg-controls-audit-row--allowed,
+.kg-controls-audit-row--approved { border-left-color: #6fe9a4; }
+.kg-controls-audit-row--denied,
+.kg-controls-audit-row--blocked_by_tier,
+.kg-controls-audit-row--auth_failed,
+.kg-controls-audit-row--throttled,
+.kg-controls-audit-row--paused,
+.kg-controls-audit-row--rejected { border-left-color: #ff9a9a; }
+
+.kg-controls-audit-ts { color: #8b95ac; }
+.kg-controls-audit-action { color: #b9caff; }
+.kg-controls-audit-target { color: #d6d9e2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kg-controls-audit-result { color: #aab3c5; }
+
+/* Stage 10b: in-panel paste-key fallback (mobile UX rescue) */
+.kg-controls-key-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  padding: 0.75rem;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+}
+.kg-controls-key-input {
+  width: 100%;
 }

@@ -2,13 +2,17 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Edge, Node } from 'reactflow';
 import GraphView from './GraphView';
 import ChatPanel from './ChatPanel';
+import ClaudeControlsPanel from './ClaudeControlsPanel';
+import ProposalReviewPanel from './ProposalReviewPanel';
 import { BotIcon, XIcon } from './Icons';
 import type {
   AiProposal,
   AppContext,
   DetailItem,
+  DirectiveRateState,
   GapReport,
   KgDatabasesResponse,
+  ProfileInfo,
   RagGenerationProviderStatus,
   RagNlCommandPreview,
   RagPipelineRun,
@@ -19,9 +23,15 @@ import type {
   RagRuntimeStatus,
   RagSource,
   RagTemplate,
+  StudioMode,
+  TaskId,
 } from '../types';
+import { useDirectiveDispatcher } from '../hooks/useDirectiveDispatcher';
 import {
+  activateProfile,
   addRagSource,
+  fetchDirectiveState,
+  setDirectivePause,
   activateKgDatabase,
   activateRagProject,
   analyzeGaps,
@@ -31,6 +41,7 @@ import {
   createRagProject,
   fetchAiProposals,
   fetchKgDatabases,
+  fetchProfiles,
   fetchRagGenerationProviders,
   fetchRagPipelineRun,
   fetchRagPipelineRunLogs,
@@ -49,8 +60,8 @@ import {
   updateContext,
 } from '../services/apiClient';
 
-type StudioMode = 'rag-studio' | 'edit' | 'explore' | 'gaps' | 'rag' | 'workflow' | 'ai';
-type TaskId = 'build' | 'graph' | 'query' | 'review' | 'more';
+// StudioMode + TaskId now live in types.ts so the directive dispatcher
+// hook can reference them too (Stage 10a).
 
 const modes: Array<{ id: StudioMode; label: string; description: string }> = [
   { id: 'rag-studio', label: 'RAG Studio', description: 'RAG projects, embedders, runtime, and retrieval traces' },
@@ -120,6 +131,100 @@ const Layout: React.FC = () => {
     selected_nodes: [],
     view_mode: 'graph',
   });
+  // Stage 6: SAG Context Visibility Profiles. The active profile shapes
+  // what context fields the agent receives via envelope filtering, and
+  // (Stage 8) what command types it may propose.
+  const [activeProfile, setActiveProfile] = useState<string>('default');
+  const [availableProfiles, setAvailableProfiles] = useState<ProfileInfo[]>([]);
+
+  // Stage 10a/b: UI directive subsystem state + agent key for auth-gated reads.
+  // The key lives in localStorage so users only paste it once. Used by
+  // ProposalReviewPanel + ClaudeControlsPanel + any future auth-gated UI.
+  const [sagAgentKey, setSagAgentKey] = useState<string>(() =>
+    typeof window !== 'undefined'
+      ? localStorage.getItem('sag-agent-key') ?? ''
+      : '',
+  );
+  const [isControlsOpen, setIsControlsOpen] = useState(false);
+  const persistAgentKey = useCallback((next: string) => {
+    setSagAgentKey(next);
+    try {
+      if (next) localStorage.setItem('sag-agent-key', next);
+      else localStorage.removeItem('sag-agent-key');
+    } catch {
+      /* private-mode etc */
+    }
+  }, []);
+  const [directiveState, setDirectiveState] = useState<DirectiveRateState | null>(null);
+  const [driving, setDriving] = useState<{
+    directive_type: string;
+    agent_id: string;
+  } | null>(null);
+  const drivingTimerRef = React.useRef<number | null>(null);
+  const [isReviewDockOpen, setReviewDockOpen] = useState(true);
+
+  // Wire dispatcher → state setters. Flash effect: write a CSS class
+  // onto the matched element for 600ms; light the "Claude driving"
+  // badge for 5s on every action.
+  useDirectiveDispatcher(
+    {
+      setMode,
+      setSelectedNodes,
+      setIsPanelOpen,
+      setIsChatOpen,
+      setReviewDockOpen,
+      // fitToNodeIds / centerOnSelection are React-Flow specific —
+      // GraphView owns the instance. For 10a we leave them undefined
+      // (canvas scrolling falls back to mode-switch + manual). 10b can
+      // expose a ref via context for a tight integration.
+    },
+    {
+      onPauseChanged: (paused) => {
+        setDirectiveState((prev) => prev ? { ...prev, paused } : prev);
+      },
+      onActed: (selector, payload) => {
+        // Flash
+        if (selector) {
+          try {
+            const el = document.querySelector(selector);
+            if (el) {
+              el.classList.add('kg-directive-flash');
+              window.setTimeout(
+                () => el.classList.remove('kg-directive-flash'),
+                700,
+              );
+            }
+          } catch {
+            /* selector errors are non-fatal */
+          }
+        }
+        // Badge: light + extend 5s window
+        setDriving(payload);
+        if (drivingTimerRef.current) {
+          window.clearTimeout(drivingTimerRef.current);
+        }
+        drivingTimerRef.current = window.setTimeout(
+          () => setDriving(null),
+          5000,
+        );
+      },
+    },
+  );
+
+  // Refresh directive state on mount + when pause toggled.
+  useEffect(() => {
+    fetchDirectiveState().then(setDirectiveState).catch(() => {});
+  }, []);
+
+  const togglePause = useCallback(async () => {
+    const next = !(directiveState?.paused ?? false);
+    try {
+      const updated = await setDirectivePause(next);
+      setDirectiveState(updated);
+    } catch (err) {
+      console.error('failed to toggle pause', err);
+    }
+  }, [directiveState?.paused]);
 
   const pendingCount = useMemo(
     () => proposals.filter((proposal) => proposal.status === 'pending').length,
@@ -190,6 +295,27 @@ const Layout: React.FC = () => {
   useEffect(() => {
     refreshRagStudio().catch((error) => console.error('Failed to load RAG Studio', error));
   }, [refreshRagStudio]);
+
+  // Stage 6: load available Context Visibility Profiles on mount.
+  useEffect(() => {
+    fetchProfiles()
+      .then((response) => {
+        setActiveProfile(response.active_profile);
+        setAvailableProfiles(response.available_profiles);
+      })
+      .catch((error) => console.error('Failed to load SAG profiles:', error));
+  }, []);
+
+  // Escape-to-close for the chat sheet — defensive UX against mobile
+  // browsers where the URL bar may occlude the corner X button.
+  useEffect(() => {
+    if (!isChatOpen) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsChatOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isChatOpen]);
 
   useEffect(() => {
     const activeRun = pipelineRuns.find((run) => run.status === 'queued' || run.status === 'running');
@@ -405,6 +531,84 @@ const Layout: React.FC = () => {
           <small>{statusText}</small>
         </div>
         <div className="kg-top-actions">
+          {/* Stage 6: SAG Context Visibility Profile selector. */}
+          <label
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px' }}
+            title={
+              availableProfiles.find((p) => p.name === activeProfile)?.description ??
+              'Active context visibility profile'
+            }
+          >
+            <span style={{ opacity: 0.7 }}>Profile</span>
+            <select
+              value={activeProfile}
+              onChange={async (e) => {
+                const next = e.target.value;
+                try {
+                  const resp = await activateProfile(next);
+                  setActiveProfile(resp.active_profile);
+                  setStatusText(`Profile: ${resp.active_profile} (was ${resp.previous})`);
+                } catch (err) {
+                  console.error('Failed to activate profile:', err);
+                }
+              }}
+              style={{
+                background: '#1f2937',
+                color: '#fff',
+                border: '1px solid #374151',
+                padding: '4px 8px',
+                borderRadius: '4px',
+              }}
+            >
+              {availableProfiles.map((profile) => (
+                <option
+                  key={profile.name}
+                  value={profile.name}
+                  title={profile.description}
+                >
+                  {profile.name}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          {/* Stage 10b: paste your bootstrap key (kept in localStorage) */}
+          <input
+            type="password"
+            className="kg-agent-key-input"
+            placeholder="paste agent key…"
+            value={sagAgentKey}
+            onChange={(e) => persistAgentKey(e.target.value.trim())}
+            title="SAG bootstrap key — read from backend/.sag-bootstrap-key"
+          />
+          <button
+            type="button"
+            className={`kg-controls-button ${isControlsOpen ? 'is-open' : ''}`}
+            onClick={() => setIsControlsOpen((v) => !v)}
+          >
+            {isControlsOpen ? '× Controls' : '⚙ Controls'}
+          </button>
+          {/* Stage 10a: pause directives + Claude-driving badge */}
+          <button
+            type="button"
+            className={`kg-directive-pause ${directiveState?.paused ? 'is-paused' : ''}`}
+            onClick={togglePause}
+            title={
+              directiveState?.paused
+                ? 'Claude UI directives paused — click to resume'
+                : 'Pause Claude UI directives'
+            }
+          >
+            {directiveState?.paused ? '▶ Resume directives' : '⏸ Pause directives'}
+          </button>
+          {driving && (
+            <span
+              className="kg-directive-badge"
+              title={`${driving.agent_id} → ${driving.directive_type}`}
+            >
+              ● Claude driving
+            </span>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -576,18 +780,69 @@ const Layout: React.FC = () => {
         <span>Command</span>
       </button>
 
+      {/* Backdrop — tap-to-close. Sits behind the sheet (z-index 44) so the
+          sheet (z-index 45) stays interactive. Mobile-defensive: even if
+          the URL bar covers the corner X button, tapping the visible
+          canvas area above the chat dismisses it. */}
+      {isChatOpen && (
+        <div
+          className="kg-command-backdrop"
+          onClick={() => setIsChatOpen(false)}
+          aria-hidden="true"
+        />
+      )}
       <section className={`kg-command-sheet ${isChatOpen ? 'kg-command-sheet--open' : ''}`} aria-label="Assistant chat">
         <div className="kg-command-header">
           <div>
             <p className="kg-kicker">Command sheet</p>
             <h2>Assistant</h2>
           </div>
-          <button type="button" onClick={() => setIsChatOpen(false)} aria-label="Close command chat">
+          <button
+            type="button"
+            className="kg-command-close"
+            onClick={() => setIsChatOpen(false)}
+            aria-label="Close command chat"
+          >
             <XIcon aria-hidden="true" />
+            <span>Close</span>
           </button>
         </div>
         <ChatPanel context={context} onHighlightNodes={setHighlightNodes} />
       </section>
+
+      {/* Stage 9: SAG ProposalReviewPanel. Floating bottom-right dock,
+          self-hides when no proposals are pending — so it costs zero
+          visual space until an agent posts a /api/command.
+          Stage 10a: controlled `open` so the dispatcher's
+          `open_review_dock` directive can expand it on demand.
+          Stage 10b: agentKey passed for auth on /commands/pending. */}
+      <ProposalReviewPanel
+        open={isReviewDockOpen}
+        onOpenChange={setReviewDockOpen}
+        agentKey={sagAgentKey || undefined}
+      />
+
+      {/* Stage 10b: Claude Controls — runtime config panel. Slides in
+          from the right when toggled. Auth-gated (needs agentKey). */}
+      {isControlsOpen && (
+        <aside className="kg-controls-sheet" aria-label="Claude Controls">
+          <header className="kg-controls-sheet-header">
+            <h2>Claude Controls</h2>
+            <button
+              type="button"
+              onClick={() => setIsControlsOpen(false)}
+              className="kg-controls-close"
+              aria-label="Close controls"
+            >
+              ×
+            </button>
+          </header>
+          <ClaudeControlsPanel
+            agentKey={sagAgentKey || undefined}
+            onAgentKeyChange={persistAgentKey}
+          />
+        </aside>
+      )}
     </main>
   );
 };
