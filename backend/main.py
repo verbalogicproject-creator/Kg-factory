@@ -23,6 +23,7 @@ except ImportError:
     genai = None
 
 import database as db
+import repository_router as repo  # Commit 6 dual-read router
 from collaboration import CollaborationManager
 import kg_intelligence as intelligence
 import provider_router
@@ -281,7 +282,7 @@ class EdgeAnalysisResponse(BaseModel):
 async def health_check():
     """Health check endpoint"""
     try:
-        stats = db.get_stats()
+        stats = repo.get_stats()
         return {
             "status": "healthy",
             "database": "connected",
@@ -303,8 +304,9 @@ async def get_nodes(
 ):
     """Get nodes with optional filtering"""
     try:
-        # database.get_nodes returns (nodes, total)
-        nodes, total = db.get_nodes(node_type=type, limit=limit, offset=offset)
+        # repository_router.get_nodes returns (nodes, total) — same shape as
+        # legacy database.get_nodes, routed by KG_PERSISTENCE_BACKEND.
+        nodes, total = repo.get_nodes(node_type=type, limit=limit, offset=offset)
 
         # Filter by complexity on client side if needed (not in db function)
         if complexity:
@@ -324,7 +326,7 @@ async def get_nodes(
 async def get_node(node_id: str):
     """Get a single node by ID"""
     try:
-        node = db.get_node_by_id(node_id)
+        node = repo.get_node_by_id(node_id)
         if not node:
             raise HTTPException(status_code=404, detail=f"Node {node_id} not found")
         return node
@@ -343,7 +345,7 @@ async def get_node_relationships(
     """Get relationships for a specific node"""
     try:
         # Verify node exists
-        node = db.get_node_by_id(node_id)
+        node = repo.get_node_by_id(node_id)
         if not node:
             raise HTTPException(status_code=404, detail=f"Node {node_id} not found")
 
@@ -368,8 +370,8 @@ async def get_edges(
 ):
     """Get edges with optional filtering"""
     try:
-        # database.get_edges returns (edges, total)
-        edges, total = db.get_edges(edge_type=type, limit=limit, offset=offset)
+        # repository_router.get_edges — routed by KG_PERSISTENCE_BACKEND.
+        edges, total = repo.get_edges(edge_type=type, limit=limit, offset=offset)
 
         return {
             "total": total,
@@ -385,7 +387,7 @@ async def get_edges(
 async def get_edge(edge_id: str):
     """Get a single edge by ID"""
     try:
-        edge = db.get_edge_by_id(edge_id)
+        edge = repo.get_edge_by_id(edge_id)
         if not edge:
             raise HTTPException(status_code=404, detail=f"Edge {edge_id} not found")
         return edge
@@ -401,11 +403,11 @@ async def get_edge(edge_id: str):
 async def search_nodes(request: SearchRequest):
     """Search nodes by name and description"""
     try:
-        results = db.search_nodes(
+        results = repo.search_nodes(
             query=request.query,
             search_in=request.search_in,
             node_types=request.node_types,
-            limit=request.limit
+            limit=request.limit,
         )
 
         return {
@@ -467,7 +469,7 @@ async def run_query(request: QueryRequest):
 async def get_stats():
     """Get graph statistics"""
     try:
-        return db.get_stats()
+        return repo.get_stats()
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
