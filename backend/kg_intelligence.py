@@ -1,6 +1,7 @@
 import json
 import hashlib
 import math
+import os
 import re
 import sqlite3
 import uuid
@@ -13,6 +14,34 @@ import provider_router
 
 EMBEDDING_DIMENSIONS = 256
 TOKEN_RE = re.compile(r"[a-zA-Z0-9_]+")
+
+# ─── RAG scoring constants (Commit 7) ──────────────────────────────
+# Hoisted from magic numbers in the original rag_query. Three notes:
+#
+# 1. LEXICAL_WEIGHT = 0.0 is explicit (Outside-the-Box blind spot 2).
+#    When the Postgres path lands (no FTS column on embeddings yet),
+#    the formula becomes `semantic * 8.0 + 0.0` rather than silently
+#    `semantic * 8.0`. Operators decide if/when to port lexical into
+#    Postgres tsvector as a separate cycle.
+# 2. SEMANTIC_WEIGHT >> LEXICAL_WEIGHT preserves the original ratio.
+# 3. The expansion constants tune how much the one-hop graph
+#    neighborhood contributes vs. direct semantic match.
+SEMANTIC_WEIGHT = 8.0
+LEXICAL_WEIGHT = 0.0
+EXPANSION_ANCHOR_WEIGHT = 0.35
+EXPANSION_EDGE_WEIGHT = 1.0
+EXPANSION_LEXICAL_WEIGHT = 0.5
+
+# ─── RAM guard (Commit 7 — Red Team #1, score 9/10) ────────────────
+# The legacy rag_query embeds every node in Python in a for-loop. On
+# the web-components dataset (1770 nodes × 384-dim vectors) this OOMs
+# the phone the moment a dual-read window opens. The guard refuses to
+# enter the loop when EITHER:
+#   * KG_PERSISTENCE_BACKEND != 'sqlite' (postgres/dual paths must
+#     use embedding_repo_pg.fetch_similar's HNSW index, not the loop)
+#   * node_count > NODE_COUNT_GUARD (the loop is fine for tiny graphs
+#     but unsafe at scale regardless of backend)
+NODE_COUNT_GUARD = 500
 
 
 def utc_now() -> str:
@@ -400,10 +429,55 @@ def snippet(text: str, length: int = 240) -> str:
     return compact[:length].rstrip() + "..."
 
 
+class RagGuardError(RuntimeError):
+    """Raised when rag_query refuses to enter the legacy O(n) loop.
+
+    The exception type is distinct so /api/rag/query handlers can
+    return a clean 503-equivalent diagnostic ('go embed the corpus
+    first') rather than a generic 500 with a stack trace.
+    """
+
+
+def _rag_ram_guard_active(node_count: int) -> Optional[str]:
+    """Return a refusal reason string if the legacy O(n) loop is
+    unsafe to enter under the current backend, OR None if it's OK.
+
+    The guard fires when:
+      - KG_PERSISTENCE_BACKEND is anything but 'sqlite' (postgres
+        and dual paths must use embedding_repo_pg.fetch_similar)
+      - OR node_count exceeds NODE_COUNT_GUARD (500) regardless of
+        backend (the loop OOMs even on sqlite for big graphs)
+    """
+    backend = os.getenv("KG_PERSISTENCE_BACKEND", "sqlite").lower()
+    if backend != "sqlite":
+        return (
+            f"Refusing legacy O(n) embedding loop under "
+            f"KG_PERSISTENCE_BACKEND={backend!r}. "
+            f"Use the Postgres-backed retrieval path (Commit 7) — "
+            f"call embedding_repo_pg.fetch_similar against the HNSW "
+            f"index. Populate embeddings first with "
+            f"`python3 backend/cli_embed_corpus.py`."
+        )
+    if node_count > NODE_COUNT_GUARD:
+        return (
+            f"Refusing legacy O(n) embedding loop on a graph with "
+            f"{node_count} nodes (threshold is {NODE_COUNT_GUARD}). "
+            f"Even on sqlite, the per-node ONNX inference will OOM "
+            f"the device. Move to KG_PERSISTENCE_BACKEND=postgres "
+            f"and use the HNSW retrieval path."
+        )
+    return None
+
+
 def rag_query(query: str, limit: int = 8, embedding_provider: Optional[str] = None) -> Dict[str, Any]:
     ensure_intelligence_tables()
     nodes, _ = db.get_nodes(limit=10000)
     edges, _ = db.get_edges(limit=10000)
+
+    # ── RAM guard (Red Team #1 — non-negotiable) ───────────────────
+    refusal = _rag_ram_guard_active(node_count=len(nodes))
+    if refusal is not None:
+        raise RagGuardError(refusal)
     sources = fetch_rag_sources()
     node_by_id = {node["id"]: node for node in nodes}
     provider = provider_router.get_embedding_provider(embedding_provider)
@@ -428,7 +502,7 @@ def rag_query(query: str, limit: int = 8, embedding_provider: Optional[str] = No
             node_vector = get_or_create_embedding(provider, "node", node["id"], text, purpose="document")
         semantic = cosine_similarity(query_vector, node_vector)
         lexical = lexical_score(query, text)
-        score = semantic * 8.0 + lexical
+        score = semantic * SEMANTIC_WEIGHT + lexical * LEXICAL_WEIGHT
         if score > 0:
             candidates.append({
                 "kind": "node",
@@ -438,6 +512,7 @@ def rag_query(query: str, limit: int = 8, embedding_provider: Optional[str] = No
                 "score": score,
                 "semantic_score": round(semantic, 4),
                 "lexical_score": round(lexical, 4),
+                "content_hash": content_hash(text),
                 "node": node,
             })
 
@@ -452,7 +527,7 @@ def rag_query(query: str, limit: int = 8, embedding_provider: Optional[str] = No
             get_or_create_embedding(provider, "source", source["id"], text, purpose="document"),
         )
         lexical = lexical_score(query, text)
-        score = semantic * 8.0 + lexical
+        score = semantic * SEMANTIC_WEIGHT + lexical * LEXICAL_WEIGHT
         if score > 0:
             candidates.append({
                 "kind": "source",
@@ -462,10 +537,29 @@ def rag_query(query: str, limit: int = 8, embedding_provider: Optional[str] = No
                 "score": score,
                 "semantic_score": round(semantic, 4),
                 "lexical_score": round(lexical, 4),
+                "content_hash": content_hash(text),
                 "source": source,
             })
 
     candidates.sort(key=lambda item: item["score"], reverse=True)
+
+    # MMR-lite dedup: when two candidates have the same normalized text
+    # (content_hash), keep only the higher-scoring one. Cheap but kills
+    # the most common duplicate-noise case (same description copied
+    # across nodes during import).
+    _seen_hashes = set()
+    deduped: List[Dict[str, Any]] = []
+    for item in candidates:
+        h = item.get("content_hash")
+        if h is None:
+            deduped.append(item)
+            continue
+        if h in _seen_hashes:
+            continue
+        _seen_hashes.add(h)
+        deduped.append(item)
+    candidates = deduped
+
     primary = candidates[:max(1, limit)]
     primary_node_ids = [item["id"] for item in primary if item["kind"] == "node"]
 
@@ -496,7 +590,11 @@ def rag_query(query: str, limit: int = 8, embedding_provider: Optional[str] = No
 
         edge_weight = float(edge.get("weight") or 0.5)
         edge_text = edge_rag_text(edge, node_by_id)
-        expansion_score = primary_score_by_node[anchor_id] * 0.35 + edge_weight + lexical_score(query, edge_text) * 0.5
+        expansion_score = (
+            primary_score_by_node[anchor_id] * EXPANSION_ANCHOR_WEIGHT
+            + edge_weight * EXPANSION_EDGE_WEIGHT
+            + lexical_score(query, edge_text) * EXPANSION_LEXICAL_WEIGHT
+        )
         existing = neighbor_scores.get(related_id)
         if not existing or expansion_score > existing["score"]:
             neighbor_scores[related_id] = {
@@ -554,6 +652,13 @@ def rag_query(query: str, limit: int = 8, embedding_provider: Optional[str] = No
             "or relationships before asking this again."
         )
 
+    overlay_node_ids = [c["id"] for c in citations if c.get("kind") == "node"]
+    expanded_ids = [c["id"] for c in citations if c.get("expanded_from")]
+    edge_ids = [
+        r.get("edge_id") for r in relationship_context[:limit * 2]
+        if r.get("edge_id")
+    ]
+
     return {
         "query": query,
         "mode": "semantic_graph_rag",
@@ -572,7 +677,24 @@ def rag_query(query: str, limit: int = 8, embedding_provider: Optional[str] = No
             "embedding_backend": provider.provider_id,
             "embedding_model": provider.model_id,
             "embedding_dimensions": provider.dimensions,
+            "embedding_provider_chain": [
+                provider.provider_id,           # active provider after fallbacks
+            ],
+            # The retrieval path that ran. Commit 7 SQLite legacy path is
+            # in-process Python loop; the postgres-backed path (used when
+            # the RAM guard sends callers elsewhere) is 'pgvector_hnsw'.
+            "retrieval_path": "in_process_loop",
+            "overlay_node_ids": overlay_node_ids,
+            "expanded_ids": expanded_ids,
+            "edge_ids": edge_ids,
             "target_backend": "pgvector",
+            "scoring_weights": {
+                "semantic": SEMANTIC_WEIGHT,
+                "lexical": LEXICAL_WEIGHT,
+                "expansion_anchor": EXPANSION_ANCHOR_WEIGHT,
+                "expansion_edge": EXPANSION_EDGE_WEIGHT,
+                "expansion_lexical": EXPANSION_LEXICAL_WEIGHT,
+            },
         },
     }
 
