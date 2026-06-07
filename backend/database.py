@@ -2,6 +2,7 @@ import sqlite3
 from pathlib import Path
 from typing import List, Optional, Dict, Tuple
 import json
+import logging
 import os
 from dotenv import load_dotenv
 
@@ -13,11 +14,67 @@ load_dotenv(BACKEND_DIR / '.env.local', override=True)
 
 DATABASE_PATH = Path(os.getenv('DATABASE_PATH', '../../gemini-cli-knowledge-graph.db'))
 
+# sqlite-vec extension state. Resolved on first get_connection() call so a
+# missing vec0.so degrades gracefully (router falls back to legacy RAG).
+# See backend/embedding_repo_sqlite_vec.py for the Termux-stability rationale.
+_VEC_EXT_PATH = str(BACKEND_DIR / "extensions" / "vec0")
+_VEC_AVAILABLE: Optional[bool] = None  # tri-state: None=unprobed, True/False=resolved
+_VEC_SCHEMA_READY = False
+logger = logging.getLogger(__name__)
+
+
+def _load_vec_extension(conn: sqlite3.Connection) -> bool:
+    """Attempt to load sqlite-vec into this connection. Returns True iff
+    the extension is now available. Result cached at the module level so
+    a missing/broken vec0.so only logs once per process."""
+    global _VEC_AVAILABLE
+    if _VEC_AVAILABLE is False:
+        return False
+    try:
+        conn.enable_load_extension(True)
+        conn.load_extension(_VEC_EXT_PATH)
+    except (sqlite3.OperationalError, AttributeError) as exc:
+        if _VEC_AVAILABLE is None:
+            logger.warning(
+                "sqlite-vec unavailable (%s) — RAG falls back to legacy loop "
+                "or pgvector depending on KG_PERSISTENCE_BACKEND.", exc
+            )
+        _VEC_AVAILABLE = False
+        return False
+    _VEC_AVAILABLE = True
+    return True
+
+
+def _ensure_vec_schema(conn: sqlite3.Connection) -> None:
+    """One-time schema bootstrap for the vec_embeddings + meta tables.
+    Idempotent — uses CREATE IF NOT EXISTS. Process-cached via the
+    _VEC_SCHEMA_READY flag so repeated get_connection() calls are cheap."""
+    global _VEC_SCHEMA_READY
+    if _VEC_SCHEMA_READY:
+        return
+    from embedding_repo_sqlite_vec import ensure_schema as _ensure_vec
+    _ensure_vec(conn, dim=384)
+    _VEC_SCHEMA_READY = True
+
+
 def get_connection():
-    """Get SQLite connection"""
+    """Get SQLite connection. Loads sqlite-vec on first call if present
+    so embedding_repo_sqlite_vec.fetch_similar() works in this process."""
     conn = sqlite3.connect(DATABASE_PATH)
     conn.row_factory = sqlite3.Row
+    if _load_vec_extension(conn):
+        _ensure_vec_schema(conn)
     return conn
+
+
+def vec_extension_available() -> bool:
+    """Public probe — used by repository_router.vector_backend() so the
+    router can route RAG to sqlite-vec when the extension is loaded."""
+    if _VEC_AVAILABLE is None:
+        # Lazy-resolve by opening one throwaway connection.
+        _ = get_connection()
+        _.close()
+    return bool(_VEC_AVAILABLE)
 
 def row_to_dict(row) -> dict:
     """Convert SQLite Row to dict"""
