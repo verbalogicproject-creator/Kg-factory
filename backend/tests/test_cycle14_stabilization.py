@@ -14,11 +14,39 @@ from __future__ import annotations
 import pytest
 
 
-def test_backend_mode_default_is_postgres(monkeypatch):
-    """The autouse fixture pins sqlite for the test session, but we
-    can verify the production default by clearing the env."""
+def test_backend_mode_falls_back_to_postgres_when_no_sqlite_present(
+    monkeypatch, tmp_path,
+):
+    """With no explicit env AND no SQLite file at DATABASE_PATH,
+    the default is 'postgres' (Commit 14 stabilization gate)."""
     import repository_router
     monkeypatch.delenv("KG_PERSISTENCE_BACKEND", raising=False)
+    # Point DATABASE_PATH at a non-existent file → fall through to postgres.
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "does-not-exist.db"))
+    assert repository_router.backend_mode() == "postgres"
+
+
+def test_backend_mode_detects_existing_sqlite_file(monkeypatch, tmp_path):
+    """Closes the bug surfaced after Commit 14: a deploy whose
+    backend/.env still has DATABASE_PATH=master-kg.db must keep using
+    SQLite without needing an explicit KG_PERSISTENCE_BACKEND override.
+    Detection-based default = principle of least surprise."""
+    import repository_router
+    db_file = tmp_path / "master-kg.db"
+    db_file.write_bytes(b"")  # just needs to exist
+    monkeypatch.delenv("KG_PERSISTENCE_BACKEND", raising=False)
+    monkeypatch.setenv("DATABASE_PATH", str(db_file))
+    assert repository_router.backend_mode() == "sqlite"
+
+
+def test_backend_mode_explicit_env_wins(monkeypatch, tmp_path):
+    """Explicit override beats detection. Even with a SQLite file
+    sitting at DATABASE_PATH, setting the env to 'postgres' wins."""
+    import repository_router
+    db_file = tmp_path / "master-kg.db"
+    db_file.write_bytes(b"")
+    monkeypatch.setenv("DATABASE_PATH", str(db_file))
+    monkeypatch.setenv("KG_PERSISTENCE_BACKEND", "postgres")
     assert repository_router.backend_mode() == "postgres"
 
 

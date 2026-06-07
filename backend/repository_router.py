@@ -48,14 +48,31 @@ logger = logging.getLogger(__name__)
 
 
 def backend_mode() -> str:
-    """Resolve KG_PERSISTENCE_BACKEND.
+    """Resolve KG_PERSISTENCE_BACKEND with smart default detection.
 
-    Commit 14 (stabilization): default flipped from 'sqlite' to 'postgres'.
-    Operators opting out for legacy single-file deploys set
-    KG_PERSISTENCE_BACKEND=sqlite explicitly. The pytest harness pins
-    'sqlite' in conftest.py so the test suite isn't affected.
+    Resolution order:
+      1. Explicit env override → use whatever it says (sqlite|postgres|dual)
+      2. DATABASE_PATH points to an existing SQLite file → 'sqlite'
+         (preserves legacy single-file deploys that don't set the new var)
+      3. Fall back to 'postgres' (the Commit 14 stabilization default —
+         intended for fresh deploys, not pre-existing SQLite installs)
+
+    Why detection: Commit 14 originally hard-coded 'postgres' as default,
+    which broke any existing deploy whose backend/.env still pointed
+    DATABASE_PATH at master-kg.db. Detecting the SQLite file's presence
+    means the operator's existing setup keeps working without an env
+    rewrite, while fresh deploys still pick up the Postgres default.
+
+    The pytest harness pins 'sqlite' explicitly in conftest.py, so the
+    test suite is unaffected by either branch.
     """
-    return os.getenv("KG_PERSISTENCE_BACKEND", "postgres").lower()
+    explicit = os.getenv("KG_PERSISTENCE_BACKEND")
+    if explicit:
+        return explicit.lower()
+    db_path = os.getenv("DATABASE_PATH")
+    if db_path and os.path.exists(db_path):
+        return "sqlite"
+    return "postgres"
 
 
 def active_graph_slug() -> str:
