@@ -67,6 +67,34 @@ export function isG6RendererEnabled(): boolean {
   }
 }
 
+// Commit 12: opt-in overlay mode. Currently supports 'degree' (color
+// nodes by degree centrality from /api/graph/view?include_metrics=true).
+// Set localStorage `kg-renderer-overlay=degree` to enable.
+//
+// Communities + RAG paths are deferred — communities want a backend
+// detection pass, and RAG paths want a "last query" cache that the
+// chat panel doesn't yet emit. The plumbing here is ready for both
+// (just add overlay='community'|'rag-path' and a paint pass).
+function readOverlayMode(): 'none' | 'degree' {
+  if (typeof window === 'undefined') return 'none';
+  try {
+    const v = window.localStorage.getItem('kg-renderer-overlay');
+    return v === 'degree' ? 'degree' : 'none';
+  } catch { return 'none'; }
+}
+
+// Map a [0..1] degree score to a viridis-like gradient. Low = navy,
+// high = cyan. Chosen because it's the centrality colormap convention
+// in NetworkX/Gephi — recognizable to graph practitioners.
+function degreeToColor(score: number): string {
+  const t = Math.max(0, Math.min(1, score));
+  // navy (#1d2671) → teal (#4ec9b0)
+  const r = Math.round(0x1d + (0x4e - 0x1d) * t);
+  const g = Math.round(0x26 + (0xc9 - 0x26) * t);
+  const b = Math.round(0x71 + (0xb0 - 0x71) * t);
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
 const G6GraphView: React.FC<G6GraphViewProps> = ({
   onElementClick,
   onPaneClick,
@@ -91,15 +119,28 @@ const G6GraphView: React.FC<G6GraphViewProps> = ({
       setIsLoading(true);
       setError(null);
       try {
-        const payload: GraphViewPayload = await fetchGraphView({ limit: 5000 });
+        const overlay = readOverlayMode();
+        // Commit 12: when overlay='degree', single fetch now pulls
+        // metrics too — single round-trip instead of mount-then-fetch.
+        const payload: GraphViewPayload = await fetchGraphView({
+          limit: 5000,
+          include_metrics: overlay === 'degree',
+        });
         if (cancelled || !containerRef.current) return;
 
         // Map API shape → G6 shape. G6 v5 uses { id, data: {...}, style: {...} }.
         // We seed positions if saved, otherwise force-layout will place.
         const positionMap = new Map(payload.positions.map(p => [p.node_id, p]));
+        const degreeMap: Record<string, number> =
+          overlay === 'degree' && payload.metrics?.degree
+            ? payload.metrics.degree
+            : {};
 
         const g6Nodes = payload.nodes.map(n => {
           const pos = positionMap.get(n.id);
+          const fillColor = overlay === 'degree' && n.id in degreeMap
+            ? degreeToColor(degreeMap[n.id])
+            : '#4a5568';
           return {
             id: n.id,
             data: { type: n.type, name: n.name },
@@ -107,7 +148,7 @@ const G6GraphView: React.FC<G6GraphViewProps> = ({
               labelText: n.name,
               labelFill: '#e6e9ee',
               labelFontSize: 11,
-              fill: '#4a5568',
+              fill: fillColor,
             },
             // If we have a saved position, freeze the node there. Otherwise
             // force-layout assigns one on first tick.

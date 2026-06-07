@@ -19,10 +19,12 @@
  *   (e.g. fit_view, clear_selection).
  */
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type MutableRefObject } from 'react';
 import { connectWebSocket, isEventEnvelope } from '../services/websocket';
 import type { WebSocketMessage } from '../services/websocket';
+import { fetchEvents } from '../services/apiClient';
 import type {
+  EventEnvelope,
   StudioMode,
   TaskId,
 } from '../types';
@@ -62,21 +64,106 @@ export interface PauseStateCallback {
   onPauseChanged?: (paused: boolean) => void;
 }
 
+// Commit 12: persist last-seen sequence in localStorage so a page
+// reload doesn't lose the WS race window. The sequence is monotonic
+// per session, so a stale value just means we replay slightly more
+// envelopes than needed on the next mount (deduplicated by sequence
+// comparison inside processEnvelope).
+const SEQUENCE_STORAGE_KEY = 'kg-directive-last-sequence';
+
+function readLastSequence(): number {
+  if (typeof window === 'undefined') return 0;
+  try {
+    const raw = window.localStorage.getItem(SEQUENCE_STORAGE_KEY);
+    if (!raw) return 0;
+    const n = parseInt(raw, 10);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  } catch { return 0; }
+}
+
+function writeLastSequence(n: number): void {
+  if (typeof window === 'undefined') return;
+  try { window.localStorage.setItem(SEQUENCE_STORAGE_KEY, String(n)); }
+  catch { /* private-mode etc */ }
+}
+
 export function useDirectiveDispatcher(
   setters: DispatcherSetters,
   callbacks: DispatcherCallbacks & PauseStateCallback,
+  // Commit 12: agent key for /api/events catchup (X-Agent-Key). Omitted
+  // → no catchup runs (caller hasn't authenticated yet). Optional so
+  // existing call sites don't break.
+  agentKey?: string,
 ) {
   // Keep refs to the latest setters so the WS handler (registered once)
   // always calls the current React state setters, not the stale ones
   // captured at first render.
   const settersRef = useRef(setters);
   const callbacksRef = useRef(callbacks);
+  // Commit 12: monotonic sequence high-water mark. Both WS handler
+  // and catchup replay update this. Anything ≤ this is dropped as
+  // already processed.
+  const lastSequenceRef = useRef<number>(readLastSequence());
   useEffect(() => { settersRef.current = setters; }, [setters]);
   useEffect(() => { callbacksRef.current = callbacks; }, [callbacks]);
 
   useEffect(() => {
-    const ws = connectWebSocket((data: WebSocketMessage) => {
+    // Commit 12: dedupe-aware envelope processor. Called from BOTH the
+    // live WS handler AND from the catchup replay so a directive that
+    // arrived via fetchEvents can't race the WS-delivered duplicate.
+    // The sequence high-water mark guarantees at-most-once dispatch.
+    const processEnvelope = (data: WebSocketMessage): void => {
       if (!isEventEnvelope(data)) return;
+
+      // Sequence dedup: drop envelopes we've already processed. Live
+      // WS frames usually have a higher sequence than the catchup
+      // replay, but during the race window they can interleave.
+      const seq = data.sequence ?? 0;
+      if (seq <= lastSequenceRef.current) return;
+      lastSequenceRef.current = seq;
+      writeLastSequence(seq);
+
+      handleSingleEnvelope(data, settersRef, callbacksRef);
+    };
+
+    const ws = connectWebSocket((data: WebSocketMessage) => {
+      processEnvelope(data);
+    });
+
+    // Commit 12: replay envelopes that landed in the window between
+    // page load and WS connect. Catches directives the agent queued
+    // while the canvas was still painting — without this, the
+    // dispatcher silently drops them and the user wonders why a
+    // 'scroll_to_node' did nothing.
+    if (agentKey) {
+      const since = lastSequenceRef.current;
+      fetchEvents(since, 100, agentKey)
+        .then((resp) => {
+          for (const env of resp.events as EventEnvelope[]) {
+            processEnvelope(env as unknown as WebSocketMessage);
+          }
+        })
+        .catch(() => {
+          // Catchup is best-effort; live WS will still deliver new
+          // envelopes. Surfacing this error to the user would be
+          // noisy for a transient auth failure that resolves itself.
+        });
+    }
+
+    return () => ws.close();
+  }, [agentKey]);
+}
+
+// Commit 12: extracted from the inline WS handler so the catchup
+// replay can call the same logic. Pure with respect to the refs +
+// helper, no closure state of its own. Returning early on unknown
+// directive_types is fine — backend has already audited.
+function handleSingleEnvelope(
+  data: WebSocketMessage,
+  settersRef: MutableRefObject<DispatcherSetters>,
+  callbacksRef: MutableRefObject<DispatcherCallbacks & PauseStateCallback>,
+): void {
+  if (!isEventEnvelope(data)) return;
 
       // Stage 10a: pause state broadcasts so all open tabs/windows
       // converge on the same paused-or-not signal without polling.
@@ -222,10 +309,6 @@ export function useDirectiveDispatcher(
         directive_type: payload.directive_type,
         agent_id: payload.agent_id,
       });
-    });
-
-    return () => ws.close();
-  }, []);
 }
 
 function cssEscape(value: string): string {

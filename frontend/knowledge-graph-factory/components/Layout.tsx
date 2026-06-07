@@ -184,6 +184,10 @@ const Layout: React.FC = () => {
         setDirectiveState((prev) => prev ? { ...prev, paused } : prev);
       },
       onActed: (selector, payload) => {
+        // Commit 12: WS race-on-load catchup runs inside the dispatcher.
+        // Passing sagAgentKey enables the /api/events?since_sequence=N
+        // backfill — without it, directives queued during initial load
+        // are silently dropped.
         // Flash
         if (selector) {
           try {
@@ -210,6 +214,7 @@ const Layout: React.FC = () => {
         );
       },
     },
+    sagAgentKey || undefined,
   );
 
   // Refresh directive state on mount + when pause toggled.
