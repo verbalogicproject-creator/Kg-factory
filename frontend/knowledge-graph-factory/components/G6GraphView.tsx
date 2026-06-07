@@ -156,13 +156,23 @@ const G6GraphView: React.FC<G6GraphViewProps> = ({
           };
         });
 
-        const g6Edges = payload.edges.map(e => ({
-          id: e.id,
-          source: e.from_node,
-          target: e.to_node,
-          data: { type: e.type, weight: e.weight ?? 0.5 },
-          style: { stroke: '#5a6478', lineWidth: 1 },
-        }));
+        // Drop orphan edges: SQLite doesn't enforce foreign keys (per
+        // import_sqlite_to_postgres.py's orphan filter, 89 of 609 edges
+        // in the integrated graph point at nodes that no longer exist).
+        // React Flow tolerates this silently; G6 throws
+        // "Node not found for id: …" and refuses to render anything.
+        const validIds = new Set(g6Nodes.map(n => n.id));
+        const g6Edges = payload.edges
+          .filter(e =>
+            validIds.has(e.from_node) && validIds.has(e.to_node)
+          )
+          .map(e => ({
+            id: e.id,
+            source: e.from_node,
+            target: e.to_node,
+            data: { type: e.type, weight: e.weight ?? 0.5 },
+            style: { stroke: '#5a6478', lineWidth: 1 },
+          }));
 
         const graph = new Graph({
           container: containerRef.current,
