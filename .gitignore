@@ -26,6 +26,13 @@ build/
 # Embedding models (huge, downloadable)
 models/
 
+# sqlite-vec loadable extension binaries — fetched per-platform via
+# `bash scripts/install-sqlite-vec.sh`. See docs/plans/termux-stability.md.
+backend/extensions/*.so
+backend/extensions/*.dylib
+backend/extensions/*.dll
+backend/extensions/*.tar.gz
+
 # Caches
 *.embedding_cache
 embedding_cache/
