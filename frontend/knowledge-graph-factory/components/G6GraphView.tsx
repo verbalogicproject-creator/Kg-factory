@@ -33,6 +33,7 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { Graph } from '@antv/g6';
 import { fetchGraphView } from '../services/apiClient';
 import type { GraphView as GraphViewPayload } from '../types';
+import { getNodeColor } from '../utils/colors';
 
 // Shape compatible with the legacy React Flow handler in Layout.tsx,
 // which reads `element.data.nodeData` / `element.data.edgeData`. We
@@ -138,9 +139,11 @@ const G6GraphView: React.FC<G6GraphViewProps> = ({
 
         const g6Nodes = payload.nodes.map(n => {
           const pos = positionMap.get(n.id);
+          // Fill priority: degree overlay (when active) > type-based color
+          // (semantic groups visible at a glance) > flat fallback.
           const fillColor = overlay === 'degree' && n.id in degreeMap
             ? degreeToColor(degreeMap[n.id])
-            : '#4a5568';
+            : getNodeColor(n.type);
           return {
             id: n.id,
             data: { type: n.type, name: n.name },
@@ -148,6 +151,10 @@ const G6GraphView: React.FC<G6GraphViewProps> = ({
               labelText: n.name,
               labelFill: '#e6e9ee',
               labelFontSize: 11,
+              // Default to NO label — 308 simultaneous labels are unreadable.
+              // The hover/selected states (see node.state below) bring the
+              // label back when the user actually wants it.
+              labelOpacity: 0,
               fill: fillColor,
             },
             // If we have a saved position, freeze the node there. Otherwise
@@ -171,7 +178,11 @@ const G6GraphView: React.FC<G6GraphViewProps> = ({
             source: e.from_node,
             target: e.to_node,
             data: { type: e.type, weight: e.weight ?? 0.5 },
-            style: { stroke: '#5a6478', lineWidth: 1 },
+            // Dim edges — at 308 nodes / ~430 visible edges they should
+            // be background context, not foreground noise. Hover/select
+            // states (see edge.state below) brighten them when the user
+            // is investigating a specific path.
+            style: { stroke: '#5a6478', lineWidth: 0.6, strokeOpacity: 0.28 },
           }));
 
         const graph = new Graph({
@@ -184,16 +195,43 @@ const G6GraphView: React.FC<G6GraphViewProps> = ({
           node: {
             type: 'circle',
             style: {
-              size: 16,
+              size: 18,
               labelPlacement: 'bottom',
+              labelBackground: true,
+              labelBackgroundFill: 'rgba(7, 16, 28, 0.85)',
+              labelBackgroundRadius: 4,
+              labelPadding: [2, 6],
             },
             state: {
-              selected: { fill: '#4ec9b0', lineWidth: 2, stroke: '#fff' },
-              highlight: { fill: '#dcdcaa', stroke: '#fff' },
+              // hover + selected bring the label back to full opacity and
+              // lift the node so it reads above the field of edges.
+              selected: {
+                fill: '#4ec9b0',
+                lineWidth: 2,
+                stroke: '#fff',
+                labelOpacity: 1,
+                size: 22,
+              },
+              hover: { labelOpacity: 1, size: 20 },
+              highlight: { fill: '#dcdcaa', stroke: '#fff', labelOpacity: 1 },
             },
           },
-          edge: { type: 'line' },
-          behaviors: ['drag-canvas', 'zoom-canvas', 'click-select'],
+          edge: {
+            type: 'line',
+            state: {
+              // edges connected to a selected/hovered node light up so the
+              // user can see the local neighbourhood without the whole
+              // field glowing.
+              selected: { stroke: '#4ec9b0', strokeOpacity: 0.95, lineWidth: 1.4 },
+              hover: { strokeOpacity: 0.7, lineWidth: 1 },
+            },
+          },
+          behaviors: [
+            'drag-canvas',
+            'zoom-canvas',
+            'click-select',
+            { type: 'hover-activate', state: 'hover' },
+          ],
         });
 
         // Wire events → host callbacks.
