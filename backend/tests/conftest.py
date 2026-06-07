@@ -121,6 +121,21 @@ def monkeysession():
     mp.undo()
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _pin_backend_to_sqlite_for_tests(monkeysession):
+    """Commit 14: production default flipped to 'postgres', but the test
+    suite is overwhelmingly written against the SQLite tmp DB. Pin the
+    backend explicitly so a missing KG_PERSISTENCE_BACKEND env doesn't
+    silently route tests at a Postgres DB that may have a different
+    schema state.
+
+    The parametrized `backend_mode` fixture still overrides this for
+    tests that opt into postgres/dual via its parametrize.
+    """
+    monkeysession.setenv("KG_PERSISTENCE_BACKEND", "sqlite")
+    yield
+
+
 def _postgres_available() -> tuple[bool, str]:
     """Return (ok, diagnostic). Does NOT raise — call from skip checks."""
     try:

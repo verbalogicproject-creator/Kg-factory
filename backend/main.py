@@ -1613,6 +1613,46 @@ async def get_audit_log(
     }
 
 
+@app.post("/api/audit/archive")
+async def archive_audit_events(
+    days: int = 30,
+    _admin: None = Depends(verify_admin_key),
+):
+    """Commit 14: prune events.kind='audit' rows older than `days` days.
+
+    Audit rows accumulate forever otherwise — on a busy SAG deployment
+    that's tens of thousands of rows per week. Operators who need
+    long-term retention should `pg_dump events WHERE kind='audit'`
+    before invoking this endpoint; we just shrink the live table.
+
+    Admin-gated. Returns the row count deleted. SQLite path falls back
+    to a no-op (legacy single-file deploys handle pruning differently).
+    """
+    if repo.backend_mode() == "sqlite":
+        return {
+            "status": "skipped",
+            "reason": "sqlite backend — events table is Postgres-only",
+            "deleted": 0,
+        }
+    try:
+        from sqlalchemy import text
+        from db_postgres import get_engine
+        with get_engine().begin() as conn:
+            result = conn.execute(
+                text(
+                    "DELETE FROM events "
+                    "WHERE kind = 'audit' "
+                    "  AND timestamp < (now() - make_interval(days => :d)) "
+                    "RETURNING id"
+                ),
+                {"d": days},
+            )
+            deleted = len(result.fetchall())
+        return {"status": "ok", "deleted": deleted, "older_than_days": days}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
 # ==================== Stage 10a: UI DIRECTIVES ====================
 #
 # The directive surface — agent issues "drive my view" commands.
@@ -2814,6 +2854,29 @@ async def websocket_endpoint(websocket: WebSocket):
     except Exception as e:
         print(f"WebSocket error: {e}")
         collab.unregister_connection(websocket)
+
+
+# ==================== MCP MOUNT (Commit 14) ====================
+#
+# FastApiMCP introspects the OpenAPI schema and exposes every route as
+# an MCP tool under /mcp. This is the cycle's "ship SAG as an MCP server"
+# shortcut — 10 LOC of integration replaces what was a 30-commit project.
+#
+# Opt-out: set KG_DISABLE_MCP=1 to skip the mount. Useful for tests that
+# probe the OpenAPI schema directly and don't want the /mcp routes adding
+# noise.
+if os.getenv("KG_DISABLE_MCP", "").lower() not in ("1", "true", "yes"):
+    try:
+        from fastapi_mcp import FastApiMCP
+        _mcp = FastApiMCP(app)
+        _mcp.mount_http()
+    except Exception as exc:  # noqa: BLE001
+        # Don't crash startup if fastapi_mcp has a transient init issue —
+        # the rest of the API is still load-bearing. Log and continue.
+        import logging as _logging
+        _logging.getLogger(__name__).warning(
+            "FastApiMCP mount failed: %s — /mcp will be unavailable", exc,
+        )
 
 
 # ==================== STARTUP ====================

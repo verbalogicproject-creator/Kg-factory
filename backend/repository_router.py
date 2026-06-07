@@ -48,9 +48,14 @@ logger = logging.getLogger(__name__)
 
 
 def backend_mode() -> str:
-    """Resolve KG_PERSISTENCE_BACKEND. Defaults to 'sqlite' (cycle
-    default until Commit 14 stabilization flips it to 'postgres')."""
-    return os.getenv("KG_PERSISTENCE_BACKEND", "sqlite").lower()
+    """Resolve KG_PERSISTENCE_BACKEND.
+
+    Commit 14 (stabilization): default flipped from 'sqlite' to 'postgres'.
+    Operators opting out for legacy single-file deploys set
+    KG_PERSISTENCE_BACKEND=sqlite explicitly. The pytest harness pins
+    'sqlite' in conftest.py so the test suite isn't affected.
+    """
+    return os.getenv("KG_PERSISTENCE_BACKEND", "postgres").lower()
 
 
 def active_graph_slug() -> str:
