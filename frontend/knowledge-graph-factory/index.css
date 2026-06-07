@@ -880,6 +880,16 @@ textarea {
  *  - Tighten the agent-key input so it doesn't dominate horizontally.
  */
 @media (max-width: 760px) {
+  /* Legacy .kg-topbar at index.css:103 uses display: flex + space-between
+   * which puts the title and .kg-top-actions side-by-side. On a phone
+   * that gives the title a narrow column that the status line can't fit
+   * in. Force a single column on mobile so the title gets full row width
+   * and .kg-top-actions becomes a swipe strip below it. */
+  .kg-topbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
   .kg-topbar .kg-kicker {
     display: none;
   }
@@ -1144,12 +1154,14 @@ textarea {
  * /api/health. Tail text = whatever statusText is currently saying
  * (last RAG result, pipeline kick, etc). */
 .kg-status-line {
-  display: flex !important;
+  /* inline-flex so it lays out as one row inside the parent <small>
+   * without overriding the parent's own block/overflow/clipping
+   * behaviour. Earlier flex+flex-wrap broke each token onto its own
+   * line in narrow phone widths. */
+  display: inline-flex;
   align-items: center;
   gap: 6px;
-  flex-wrap: wrap;
-  max-width: 86vw !important;
-  white-space: normal !important;
+  white-space: nowrap;
 }
 
 .kg-status-dot {

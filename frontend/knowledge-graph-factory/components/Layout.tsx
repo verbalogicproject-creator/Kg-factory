@@ -638,6 +638,10 @@ const Layout: React.FC = () => {
           </small>
         </div>
         <div className="kg-top-actions">
+          {/* Renderer engine picker — first in the strip so it's
+           * discoverable without scrolling. View-affecting controls
+           * belong before secondary actions. */}
+          <RendererToggle />
           {/* Stage 6: SAG Context Visibility Profile selector. */}
           <label
             style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px' }}
@@ -733,7 +737,6 @@ const Layout: React.FC = () => {
           >
             Review {pendingCount}
           </button>
-          <RendererToggle />
         </div>
       </header>
 
