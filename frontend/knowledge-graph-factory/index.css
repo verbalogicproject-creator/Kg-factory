@@ -871,6 +871,44 @@ textarea {
   min-height: 44px;
 }
 
+/* Mobile header collapse (≤760px):
+ *  - Hide the redundant "NLKE graph intelligence workspace" kicker
+ *    (the page title H1 below it already names the surface)
+ *  - Make .kg-top-actions a horizontal scroll strip instead of wrapping
+ *    across 3+ rows. Buttons stay reachable via swipe; secondary ones
+ *    move out of the first viewport rather than stacking vertically.
+ *  - Tighten the agent-key input so it doesn't dominate horizontally.
+ */
+@media (max-width: 760px) {
+  .kg-topbar .kg-kicker {
+    display: none;
+  }
+  .kg-topbar h1 {
+    font-size: 1.18rem;
+  }
+  .kg-top-actions {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 8px;
+    margin-top: 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .kg-top-actions::-webkit-scrollbar {
+    display: none;
+  }
+  .kg-top-actions > * {
+    flex: 0 0 auto;
+  }
+  .kg-agent-key-input {
+    min-width: 0;
+    max-width: 9rem;
+  }
+}
+
 .kg-workspace {
   display: block;
   min-height: 0;
@@ -1066,8 +1104,14 @@ textarea {
 }
 
 .kg-panel-tab {
+  /* Centered-bottom anchoring: the kg-command-button lives at the
+   * right edge of the same vertical band; right-anchoring the tab
+   * here causes them to overlap on phones. Centering reads as
+   * "pull me up" and frees the right corner for the chat affordance. */
   top: -43px;
-  right: 12px;
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
   width: auto;
   min-width: 96px;
   min-height: 38px;
@@ -1084,6 +1128,23 @@ textarea {
 .kg-panel-body {
   height: calc(78vh - 86px);
   padding: 14px;
+}
+
+/* React Flow MiniMap: on a phone the canvas already shows the whole
+ * graph in one pinch-zoom, the overlay just covers nodes. Hide it under
+ * 760px; let it return at tablet/desktop widths where the canvas is
+ * larger than the visible viewport. */
+.kg-minimap {
+  display: none;
+}
+@media (min-width: 760px) {
+  .kg-minimap {
+    display: block;
+    width: 140px !important;
+    height: 96px !important;
+    border: 1px solid rgba(248, 243, 232, 0.14);
+    border-radius: var(--radius-sm);
+  }
 }
 
 .kg-command-button {

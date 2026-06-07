@@ -194,7 +194,14 @@ const GraphView: React.FC<GraphViewProps> = ({
     >
       <Background color="#355052" gap={18} />
       <Controls />
-      <MiniMap nodeColor={n => getNodeColor(n.data.nodeData.type)} pannable zoomable />
+      <MiniMap
+        className="kg-minimap"
+        nodeColor={n => getNodeColor(n.data.nodeData.type)}
+        maskColor="rgba(7, 16, 28, 0.78)"
+        style={{ background: "rgba(13, 19, 26, 0.92)" }}
+        pannable
+        zoomable
+      />
     </ReactFlow>
   );
 };
