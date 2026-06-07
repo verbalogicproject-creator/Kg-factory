@@ -85,6 +85,36 @@ def active_graph_slug() -> str:
     return os.getenv("KG_ACTIVE_GRAPH", "web-components")
 
 
+def vector_backend() -> str:
+    """Which engine handles `fetch_similar()` / RAG retrieval. Separate from
+    backend_mode() because vector search and structured-row reads can
+    legitimately diverge — e.g., SQLite for graph data + sqlite-vec for
+    vectors on Termux, or Postgres for everything on a Linux server.
+
+    Resolution:
+      1. Explicit `KG_VECTOR_BACKEND` env override wins (sqlite_vec | pgvector | none)
+      2. backend_mode()=='postgres' → 'pgvector' (cycle's HNSW path)
+      3. database.vec_extension_available() → 'sqlite_vec'
+      4. Fall through → 'none' (RAG guard refuses, caller must populate
+         embeddings via cli_embed_corpus or fall back to legacy O(n) loop
+         when graph is under the NODE_COUNT_GUARD)
+    """
+    explicit = os.getenv("KG_VECTOR_BACKEND")
+    if explicit:
+        return explicit.lower()
+    if backend_mode() == "postgres":
+        return "pgvector"
+    try:
+        # Avoid hard import at module load — keeps the router importable
+        # in environments that don't ship database.py (tests, doc builds).
+        import database  # noqa: WPS433
+        if database.vec_extension_available():
+            return "sqlite_vec"
+    except Exception:  # noqa: BLE001
+        pass
+    return "none"
+
+
 # Fields that exist only in the Postgres result shape (not in SQLite).
 # Stripped before drift comparison so we don't false-positive on every row.
 _PG_ONLY_FIELDS = frozenset({"graph_id"})

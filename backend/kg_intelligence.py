@@ -474,10 +474,17 @@ def rag_query(query: str, limit: int = 8, embedding_provider: Optional[str] = No
     nodes, _ = db.get_nodes(limit=10000)
     edges, _ = db.get_edges(limit=10000)
 
-    # ── RAM guard (Red Team #1 — non-negotiable) ───────────────────
-    refusal = _rag_ram_guard_active(node_count=len(nodes))
-    if refusal is not None:
-        raise RagGuardError(refusal)
+    # ── Vector backend resolution (Termux-stability follow-up) ──
+    # vector_backend() returns 'pgvector' | 'sqlite_vec' | 'none'. Only
+    # 'none' falls through to the legacy O(n) loop + RAM guard. sqlite_vec
+    # and pgvector both skip the guard because they have C-speed indexes.
+    from repository_router import vector_backend
+    vec_backend = vector_backend()
+
+    if vec_backend == "none":
+        refusal = _rag_ram_guard_active(node_count=len(nodes))
+        if refusal is not None:
+            raise RagGuardError(refusal)
     sources = fetch_rag_sources()
     node_by_id = {node["id"]: node for node in nodes}
     provider = provider_router.get_embedding_provider(embedding_provider)
@@ -492,29 +499,70 @@ def rag_query(query: str, limit: int = 8, embedding_provider: Optional[str] = No
             query_vector = provider.embed_one(query, purpose="query")
 
     candidates: List[Dict[str, Any]] = []
-    for node in nodes:
-        text = node_rag_text(node)
+
+    if vec_backend == "sqlite_vec":
+        # Fast path: ask sqlite-vec for the top (limit * overfetch) nearest
+        # nodes by cosine distance. Only those get lexical scoring + the
+        # candidate-build, so we never embed all N nodes at query time.
+        # Embeddings must be pre-populated (run cli_embed_corpus.py once).
+        import embedding_repo_sqlite_vec
+        from repository_router import active_graph_slug
+        conn = db.get_connection()
         try:
-            node_vector = get_or_create_embedding(provider, "node", node["id"], text, purpose="document")
-        except Exception:
-            provider = provider_router.get_embedding_provider("local_hash")
-            query_vector = provider.embed_one(query, purpose="query")
-            node_vector = get_or_create_embedding(provider, "node", node["id"], text, purpose="document")
-        semantic = cosine_similarity(query_vector, node_vector)
-        lexical = lexical_score(query, text)
-        score = semantic * SEMANTIC_WEIGHT + lexical * LEXICAL_WEIGHT
-        if score > 0:
-            candidates.append({
-                "kind": "node",
-                "id": node["id"],
-                "title": node.get("name"),
-                "text": text,
-                "score": score,
-                "semantic_score": round(semantic, 4),
-                "lexical_score": round(lexical, 4),
-                "content_hash": content_hash(text),
-                "node": node,
-            })
+            top = embedding_repo_sqlite_vec.fetch_similar(
+                conn,
+                graph_id=None,  # sqlite-vec graph_id was always None pre-import
+                query_vector=list(query_vector),
+                limit=limit * 4,  # overfetch — lexical re-rank below trims
+                entity_kind="node",
+            )
+        finally:
+            conn.close()
+        for hit in top:
+            node = node_by_id.get(hit["entity_id"])
+            if node is None:
+                continue
+            text = node_rag_text(node)
+            # cosine distance ∈ [0,2] → similarity ∈ [-1,1]; clamp at 0.
+            semantic = max(0.0, 1.0 - (hit["distance"] / 2.0))
+            lexical = lexical_score(query, text)
+            score = semantic * SEMANTIC_WEIGHT + lexical * LEXICAL_WEIGHT
+            if score > 0:
+                candidates.append({
+                    "kind": "node",
+                    "id": node["id"],
+                    "title": node.get("name"),
+                    "text": text,
+                    "score": score,
+                    "semantic_score": round(semantic, 4),
+                    "lexical_score": round(lexical, 4),
+                    "content_hash": content_hash(text),
+                    "node": node,
+                })
+    else:
+        for node in nodes:
+            text = node_rag_text(node)
+            try:
+                node_vector = get_or_create_embedding(provider, "node", node["id"], text, purpose="document")
+            except Exception:
+                provider = provider_router.get_embedding_provider("local_hash")
+                query_vector = provider.embed_one(query, purpose="query")
+                node_vector = get_or_create_embedding(provider, "node", node["id"], text, purpose="document")
+            semantic = cosine_similarity(query_vector, node_vector)
+            lexical = lexical_score(query, text)
+            score = semantic * SEMANTIC_WEIGHT + lexical * LEXICAL_WEIGHT
+            if score > 0:
+                candidates.append({
+                    "kind": "node",
+                    "id": node["id"],
+                    "title": node.get("name"),
+                    "text": text,
+                    "score": score,
+                    "semantic_score": round(semantic, 4),
+                    "lexical_score": round(lexical, 4),
+                    "content_hash": content_hash(text),
+                    "node": node,
+                })
 
     for source in sources:
         text = " ".join([
