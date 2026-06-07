@@ -5,6 +5,7 @@ import G6GraphView, { isG6RendererEnabled } from './G6GraphView';
 import ChatPanel from './ChatPanel';
 import ClaudeControlsPanel from './ClaudeControlsPanel';
 import ProposalReviewPanel from './ProposalReviewPanel';
+import RendererToggle from './RendererToggle';
 import { BotIcon, XIcon } from './Icons';
 import type {
   AiProposal,
@@ -41,6 +42,7 @@ import {
   createRagPipelineRun,
   createRagProject,
   fetchAiProposals,
+  fetchHealth,
   fetchKgDatabases,
   fetchProfiles,
   fetchRagGenerationProviders,
@@ -102,6 +104,16 @@ const Layout: React.FC = () => {
   const [ragResult, setRagResult] = useState<RagResult | null>(null);
   const [proposals, setProposals] = useState<AiProposal[]>([]);
   const [statusText, setStatusText] = useState('KG Studio ready');
+  // Live health snapshot — polled every 20s from /api/health. Replaces
+  // the vague "KG Studio ready" with concrete signal (node/edge counts +
+  // OK/degraded indicator) so the user can see the workbench is alive
+  // at a glance.
+  const [healthSnapshot, setHealthSnapshot] = useState<{
+    ok: boolean;
+    nodes?: number;
+    edges?: number;
+    err?: string;
+  }>({ ok: true });
   const [reloadKey, setReloadKey] = useState(0);
   const [isPanelOpen, setIsPanelOpen] = useState(false);
   const [isChatOpen, setIsChatOpen] = useState(false);
@@ -220,6 +232,30 @@ const Layout: React.FC = () => {
   // Refresh directive state on mount + when pause toggled.
   useEffect(() => {
     fetchDirectiveState().then(setDirectiveState).catch(() => {});
+  }, []);
+
+  // Live /api/health probe: surfaces backend status in the topbar.
+  // 20s interval is generous — health is cheap (one SQLite SELECT) but
+  // we don't need sub-second freshness for "is the workbench alive".
+  useEffect(() => {
+    let cancelled = false;
+    const tick = async () => {
+      try {
+        const h: any = await fetchHealth();
+        if (cancelled) return;
+        setHealthSnapshot({
+          ok: h?.status === 'healthy',
+          nodes: typeof h?.nodes === 'number' ? h.nodes : undefined,
+          edges: typeof h?.edges === 'number' ? h.edges : undefined,
+        });
+      } catch (e: any) {
+        if (cancelled) return;
+        setHealthSnapshot({ ok: false, err: e?.message ?? 'unreachable' });
+      }
+    };
+    tick();
+    const id = window.setInterval(tick, 20000);
+    return () => { cancelled = true; window.clearInterval(id); };
   }, []);
 
   // Commit 10: directive-aware canvas resize.
@@ -583,7 +619,23 @@ const Layout: React.FC = () => {
         <div>
           <p className="kg-kicker">NLKE graph intelligence workspace</p>
           <h1>{tasks.find((task) => task.id === activeTask)?.label ?? 'KG Factory'}</h1>
-          <small>{statusText}</small>
+          <small className="kg-status-line">
+            <span
+              className={`kg-status-dot ${healthSnapshot.ok ? 'is-ok' : 'is-degraded'}`}
+              aria-label={healthSnapshot.ok ? 'Backend healthy' : 'Backend unreachable'}
+            />
+            {healthSnapshot.ok && healthSnapshot.nodes !== undefined ? (
+              <span className="kg-status-counts">
+                {healthSnapshot.nodes} nodes · {healthSnapshot.edges} edges
+              </span>
+            ) : (
+              <span className="kg-status-counts">
+                {healthSnapshot.err ?? 'connecting…'}
+              </span>
+            )}
+            <span className="kg-status-divider">·</span>
+            <span className="kg-status-text">{statusText}</span>
+          </small>
         </div>
         <div className="kg-top-actions">
           {/* Stage 6: SAG Context Visibility Profile selector. */}
@@ -681,6 +733,7 @@ const Layout: React.FC = () => {
           >
             Review {pendingCount}
           </button>
+          <RendererToggle />
         </div>
       </header>
 

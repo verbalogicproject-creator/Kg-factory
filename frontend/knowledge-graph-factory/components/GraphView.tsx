@@ -10,6 +10,7 @@ import ReactFlow, {
   Edge,
   MarkerType,
   NodeChange,
+  ReactFlowInstance,
   SelectionMode,
 } from 'reactflow';
 import {
@@ -43,6 +44,19 @@ const GraphView: React.FC<GraphViewProps> = ({
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [savedPositions, setSavedPositions] = useState<Map<string, { x: number; y: number }>>(new Map());
+  const [rfInstance, setRfInstance] = useState<ReactFlowInstance | null>(null);
+
+  // Wire React Flow to the kg-canvas-resize event Layout.tsx dispatches
+  // when panels open/close. The event has been firing since Commit 10
+  // (cycle 14) — nothing was listening before, which is why the canvas
+  // appeared crushed against an edge when the inspector opened. fitView
+  // with a small padding leaves room for the panel-tab affordance.
+  useEffect(() => {
+    if (!rfInstance) return;
+    const handler = () => rfInstance.fitView({ padding: 0.15, duration: 220 });
+    window.addEventListener('kg-canvas-resize', handler);
+    return () => window.removeEventListener('kg-canvas-resize', handler);
+  }, [rfInstance]);
 
   const loadGraph = useCallback(async () => {
     setIsLoading(true);
@@ -190,6 +204,7 @@ const GraphView: React.FC<GraphViewProps> = ({
       panOnDrag={[1, 2]}
       selectNodesOnDrag={false}
       fitView
+      onInit={setRfInstance}
       className="kg-flow"
     >
       <Background color="#355052" gap={18} />

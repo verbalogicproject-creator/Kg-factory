@@ -887,6 +887,7 @@ textarea {
     font-size: 1.18rem;
   }
   .kg-top-actions {
+    position: relative;
     display: flex;
     flex-wrap: nowrap;
     gap: 8px;
@@ -896,6 +897,14 @@ textarea {
     padding-bottom: 4px;
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
+    /* Fade-edge overflow hint: a soft gradient on the right edge tells
+     * the user "swipe to see more." mask-image keeps the buttons fully
+     * opaque (no rgba tinting) and just fades the strip's rendering
+     * so the affordance is implicit, not a UI element to design. */
+    -webkit-mask-image:
+      linear-gradient(to right, black calc(100% - 28px), transparent 100%);
+            mask-image:
+      linear-gradient(to right, black calc(100% - 28px), transparent 100%);
   }
   .kg-top-actions::-webkit-scrollbar {
     display: none;
@@ -1128,6 +1137,111 @@ textarea {
 .kg-panel-body {
   height: calc(78vh - 86px);
   padding: 14px;
+}
+
+/* Status line in the topbar: live signal instead of static "KG Studio
+ * ready". Dot = backend reachability. Counts = nodes/edges from
+ * /api/health. Tail text = whatever statusText is currently saying
+ * (last RAG result, pipeline kick, etc). */
+.kg-status-line {
+  display: flex !important;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  max-width: 86vw !important;
+  white-space: normal !important;
+}
+
+.kg-status-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.2);
+}
+
+.kg-status-dot.is-ok {
+  background: #35d0b4;
+  box-shadow: 0 0 6px rgba(53, 208, 180, 0.55);
+}
+
+.kg-status-dot.is-degraded {
+  background: var(--color-danger);
+  box-shadow: 0 0 6px rgba(255, 107, 122, 0.55);
+}
+
+.kg-status-counts {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--color-text-secondary);
+}
+
+.kg-status-divider {
+  color: var(--color-muted);
+  opacity: 0.5;
+}
+
+.kg-status-text {
+  color: var(--color-muted);
+  font-size: 0.72rem;
+}
+
+/* React Flow node label budget — stops the mid-word chopping seen on
+ * narrow viewports ("EXT ATION H FILES"). The default node container
+ * lets text wrap freely, which makes labels overlap adjacent nodes when
+ * the canvas is dense. Capping width + clamping to 2 lines with
+ * ellipsis gives consistent visual footprint per node and lets the user
+ * tap to see the full name in the inspector. */
+.react-flow__node-default,
+.react-flow__node-input,
+.react-flow__node-output {
+  max-width: 180px;
+  text-align: center;
+  word-break: break-word;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  line-height: 1.18;
+}
+
+/* RendererToggle — two-segment pill that lives in .kg-top-actions.
+ * Matches the existing toolbar's pill aesthetic (44px tap target, dark
+ * surface, accent for the active segment). The two segments share a
+ * rounded outer border so they read as one widget, not two buttons. */
+.kg-renderer-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border: 1px solid rgba(238, 244, 248, 0.16);
+  border-radius: 999px;
+  background: rgba(13, 19, 26, 0.8);
+}
+
+.kg-renderer-toggle button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: background var(--duration-base) var(--ease-out),
+              color var(--duration-base) var(--ease-out);
+}
+
+.kg-renderer-toggle button:hover {
+  color: var(--color-text-primary);
+}
+
+.kg-renderer-toggle button.is-active {
+  background: var(--color-accent);
+  color: #07101c;
 }
 
 /* React Flow MiniMap: on a phone the canvas already shows the whole
