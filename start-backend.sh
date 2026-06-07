@@ -11,7 +11,12 @@ BACKEND_DIR="$ROOT_DIR/backend"
 export DATABASE_PATH="${DATABASE_PATH:-$BACKEND_DIR/integrated-kg.db}"
 export HOST="${HOST:-127.0.0.1}"
 export PORT="${PORT:-8000}"
-export RELOAD="${RELOAD:-true}"
+# RELOAD default flipped to false in the Termux-stability triage (June 2026).
+# uvicorn's reload forks a watcher + worker pair and re-imports the full app on
+# every file change. On a phone running proot PG + ONNX, each fork duplicates
+# ~150MB of state → OOM. Use `--reload` opt-in for active TypeScript/Python edit
+# sessions; otherwise stay single-process.
+export RELOAD="${RELOAD:-false}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -29,14 +34,20 @@ while [[ $# -gt 0 ]]; do
       export KG_GGUF_QWEN_EMBED_URL="${KG_GGUF_QWEN_EMBED_URL:-http://127.0.0.1:18182/embedding}"
       shift
       ;;
+    --reload)
+      export RELOAD="true"
+      shift
+      ;;
     -h|--help)
       cat <<EOF
-Usage: ./start-backend.sh [--embedding-provider ID] [--gguf-bge|--gguf-qwen]
+Usage: ./start-backend.sh [--embedding-provider ID] [--gguf-bge|--gguf-qwen] [--reload]
 
 Options:
   --embedding-provider ID  Select RAG embedder, e.g. onnx_minilm, gguf_bge, gguf_qwen.
   --gguf-bge               Use BGE GGUF at http://127.0.0.1:18181/embedding.
   --gguf-qwen              Use Qwen GGUF at http://127.0.0.1:18182/embedding.
+  --reload                 Enable uvicorn auto-reload (dev edit loop only;
+                           heavy on Termux because it duplicates worker state).
 EOF
       exit 0
       ;;

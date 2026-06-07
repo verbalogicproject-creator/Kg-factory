@@ -70,10 +70,18 @@ def get_engine(database_url: Optional[str] = None) -> Engine:
         return _engine
 
     url = resolve_database_url(database_url)
-    # SQLAlchemy connection pool defaults are tuned for web-server use.
-    # pool_pre_ping=True survives the proot-distro Ubuntu cluster being
-    # restarted while the backend stays up.
-    engine = create_engine(url, pool_pre_ping=True, future=True)
+    # Pool capped tight for Termux: SQLAlchemy defaults (5 + 10 overflow = 15
+    # conns per process) × N uvicorn workers saturates proot-distro PG fast.
+    # pool_recycle=300 evicts conns the proot wrapper may have lost during
+    # an Android background pause. pool_pre_ping survives wrapper restarts.
+    engine = create_engine(
+        url,
+        pool_size=2,
+        max_overflow=2,
+        pool_recycle=300,
+        pool_pre_ping=True,
+        future=True,
+    )
 
     @event.listens_for(engine, "connect")
     def _register_vector(dbapi_conn, _connection_record):
