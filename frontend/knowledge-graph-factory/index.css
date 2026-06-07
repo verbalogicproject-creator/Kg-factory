@@ -671,7 +671,10 @@ input {
 
   .kg-workspace {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 392px;
+    /* Panel width comes from --kg-panel-width (set by ResizableHandle).
+     * Fallback to 392px when nothing has set it yet (first paint, or
+     * when the handle component is absent). */
+    grid-template-columns: minmax(0, 1fr) var(--kg-panel-width, 392px);
     grid-template-rows: 1fr;
     gap: var(--space-2);
     padding: 0 var(--space-8) var(--space-8);
@@ -683,7 +686,9 @@ input {
   }
 
   .kg-panel {
-    position: static;
+    /* relative so the ResizableHandle's absolutely-positioned grab
+     * strip can anchor to the panel's left edge. */
+    position: relative;
     width: auto;
     overflow: hidden;
     border-left: 1px solid rgba(248, 243, 232, 0.14);
@@ -1199,6 +1204,195 @@ textarea {
   font-size: 0.72rem;
 }
 
+/* AutoLayoutButton — single pill button next to the theme picker. Same
+ * height as the other strip controls so the row reads as one toolbar. */
+.kg-auto-layout-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid rgba(238, 244, 248, 0.16);
+  border-radius: 999px;
+  background: rgba(13, 19, 26, 0.8);
+  color: var(--color-text-secondary);
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: background var(--duration-base) var(--ease-out),
+              color var(--duration-base) var(--ease-out),
+              border-color var(--duration-base) var(--ease-out);
+}
+
+.kg-auto-layout-button:hover {
+  color: var(--color-text-primary);
+  border-color: rgba(79, 140, 255, 0.5);
+  background: rgba(79, 140, 255, 0.1);
+}
+
+.kg-auto-layout-button:active {
+  transform: scale(0.97);
+}
+
+/* ResizableHandle — vertical grab strip on the LEFT edge of the right
+ * inspector panel. Mobile drawer doesn't need it (mobile uses the
+ * center-bottom pull tab + slide-up animation); hidden under 960px. */
+.kg-resize-handle {
+  display: none;
+}
+
+@media (min-width: 960px) {
+  .kg-resize-handle {
+    display: block;
+    position: absolute;
+    inset: 0 auto 0 -3px;
+    width: 6px;
+    cursor: col-resize;
+    touch-action: none;
+    background: transparent;
+    transition: background var(--duration-base) var(--ease-out);
+    z-index: 4;
+  }
+
+  .kg-resize-handle:hover,
+  .kg-resize-handle:focus-visible,
+  body.kg-resizing .kg-resize-handle {
+    background: rgba(79, 140, 255, 0.5);
+  }
+
+  /* Active drag state — disable selection on the rest of the doc so
+   * we don't accidentally highlight text while dragging. */
+  body.kg-resizing,
+  body.kg-resizing * {
+    user-select: none !important;
+    -webkit-user-select: none !important;
+    cursor: col-resize !important;
+  }
+}
+
+/* ThemePicker — sibling of RendererToggle. Same pill shape so engine
+ * and theme read as a related pair of view controls. */
+.kg-theme-picker {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border: 1px solid rgba(238, 244, 248, 0.16);
+  border-radius: 999px;
+  background: rgba(13, 19, 26, 0.8);
+}
+
+.kg-theme-picker button {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-family: var(--font-display);
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: background var(--duration-base) var(--ease-out),
+              color var(--duration-base) var(--ease-out);
+}
+
+.kg-theme-picker button:hover {
+  color: var(--color-text-primary);
+}
+
+.kg-theme-picker button.is-active {
+  background: var(--color-accent-cool);
+  color: #0b1217;
+}
+
+/* ════════════════════════════════════════════════════════════════════
+ * Dossier theme — body[data-kg-theme="dossier"]
+ *
+ * Aesthetic: investigation board. Dark cards, sharp 90° corners,
+ * monospace IDs, faint grid background, bright type-color stripe along
+ * the left edge of each node. Edges drawn dashed in a single muted
+ * tone so they read as "connections" rather than "channels."
+ *
+ * Implementation discipline: only override CSS variables, React Flow
+ * default node classes, and the kg-* layout chrome. Don't touch JSX.
+ * Adding a new theme later is a new selector block, not new components.
+ * ════════════════════════════════════════════════════════════════════ */
+
+body[data-kg-theme="dossier"] {
+  --color-bg-primary: #06080b;
+  --color-surface: #0d1117;
+  --color-surface-strong: #161c25;
+  --color-accent: #f3c969;
+  --color-accent-cool: #7ac6c8;
+  --font-display: "IBM Plex Mono", "JetBrains Mono", "SFMono-Regular", monospace;
+}
+
+body[data-kg-theme="dossier"] .kg-canvas {
+  background-color: #06080b;
+  /* faint grid lines, like graph paper aged on a desk */
+  background-image:
+    linear-gradient(to right, rgba(122, 198, 200, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(122, 198, 200, 0.05) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* React Flow's background dots fight the grid; hide them in Dossier. */
+body[data-kg-theme="dossier"] .react-flow__background {
+  opacity: 0;
+}
+
+/* Nodes: sharp corners, dark fill, light hairline border. The left-edge
+ * stripe is rendered as an inset box-shadow keyed off the node's type-
+ * colored top border (which Layout/GraphView already provides). */
+body[data-kg-theme="dossier"] .react-flow__node-default,
+body[data-kg-theme="dossier"] .react-flow__node-input,
+body[data-kg-theme="dossier"] .react-flow__node-output {
+  border-radius: 0;
+  background: #0d1117;
+  border: 1px solid rgba(238, 244, 248, 0.18);
+  box-shadow: inset 4px 0 0 0 var(--color-accent),
+              0 1px 0 0 rgba(0, 0, 0, 0.5);
+  color: #e6e9ee;
+  font-family: var(--font-display);
+  font-size: 0.74rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  text-align: left;
+  padding-left: 12px;
+}
+
+/* Selected node gets a brighter stripe + accent border. */
+body[data-kg-theme="dossier"] .react-flow__node.selected .react-flow__node-default,
+body[data-kg-theme="dossier"] .react-flow__node-default.selected,
+body[data-kg-theme="dossier"] .react-flow__node.selected {
+  box-shadow: inset 4px 0 0 0 var(--color-accent-cool),
+              0 0 0 1px var(--color-accent-cool);
+}
+
+/* Edges read as faint pencil lines in Dossier; let arrows imply
+ * direction without dominating. */
+body[data-kg-theme="dossier"] .react-flow__edge-path {
+  stroke: #7ac6c8;
+  stroke-opacity: 0.45;
+  stroke-dasharray: 3 3;
+  stroke-width: 1;
+}
+
+body[data-kg-theme="dossier"] .react-flow__edge.selected .react-flow__edge-path,
+body[data-kg-theme="dossier"] .react-flow__edge:hover .react-flow__edge-path {
+  stroke: var(--color-accent);
+  stroke-opacity: 1;
+  stroke-dasharray: none;
+  stroke-width: 1.5;
+}
+
+/* MiniMap retint — match the Dossier palette. */
+body[data-kg-theme="dossier"] .kg-minimap {
+  border-color: rgba(243, 201, 105, 0.3);
+}
+
 /* React Flow node label budget — stops the mid-word chopping seen on
  * narrow viewports ("EXT ATION H FILES"). The default node container
  * lets text wrap freely, which makes labels overlap adjacent nodes when
@@ -1569,7 +1763,7 @@ textarea {
   .kg-workspace {
     grid-column: 2;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 360px;
+    grid-template-columns: minmax(0, 1fr) var(--kg-panel-width, 360px);
     gap: 14px;
     padding: 0 22px 22px 0;
   }
@@ -1635,7 +1829,7 @@ textarea {
 
 @media (min-width: 1280px) {
   .kg-workspace {
-    grid-template-columns: minmax(0, 1fr) 392px;
+    grid-template-columns: minmax(0, 1fr) var(--kg-panel-width, 392px);
   }
 
   .rag-workbench-grid {

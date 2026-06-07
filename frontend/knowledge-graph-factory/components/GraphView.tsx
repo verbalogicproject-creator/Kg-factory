@@ -58,6 +58,37 @@ const GraphView: React.FC<GraphViewProps> = ({
     return () => window.removeEventListener('kg-canvas-resize', handler);
   }, [rfInstance]);
 
+  // Auto-layout: re-run dagre against the current node+edge set when
+  // the user taps Re-layout. dagre ships transitively via @antv/g6 so
+  // there's no new dependency. Top-down hierarchy ('TB') reads well on
+  // a phone in portrait — the graph flows toward the bottom nav.
+  useEffect(() => {
+    if (!rfInstance) return;
+    async function handler() {
+      const dagre = await import('dagre');
+      const g = new dagre.graphlib.Graph({ compound: false });
+      g.setGraph({ rankdir: 'TB', nodesep: 36, ranksep: 64 });
+      g.setDefaultEdgeLabel(() => ({}));
+      const rfNodes = rfInstance!.getNodes();
+      const rfEdges = rfInstance!.getEdges();
+      rfNodes.forEach((n) => g.setNode(n.id, { width: 160, height: 56 }));
+      rfEdges.forEach((e) => g.setEdge(e.source, e.target));
+      dagre.layout(g);
+      const next = rfNodes.map((n) => {
+        const { x, y } = g.node(n.id);
+        return { ...n, position: { x: x - 80, y: y - 28 } };
+      });
+      rfInstance!.setNodes(next);
+      // Refit so the new layout fills the viewport.
+      setTimeout(
+        () => rfInstance!.fitView({ padding: 0.18, duration: 320 }),
+        50,
+      );
+    }
+    window.addEventListener('kg-auto-layout', handler);
+    return () => window.removeEventListener('kg-auto-layout', handler);
+  }, [rfInstance]);
+
   const loadGraph = useCallback(async () => {
     setIsLoading(true);
     try {

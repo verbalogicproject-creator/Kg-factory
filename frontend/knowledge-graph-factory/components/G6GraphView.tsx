@@ -310,6 +310,30 @@ const G6GraphView: React.FC<G6GraphViewProps> = ({
     return () => window.removeEventListener('kg-canvas-resize', handleResize);
   }, [handleResize]);
 
+  // Auto-layout: when the AutoLayoutButton fires kg-auto-layout, swap
+  // the layout algorithm to a fresh force run. G6 v5 reuses positions
+  // unless we explicitly re-layout, so this is the deliberate "throw
+  // out cached positions, rebalance" affordance.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    async function handler() {
+      const graph = graphRef.current;
+      if (!graph) return;
+      try {
+        graph.setLayout({
+          type: 'force',
+          preventOverlap: true,
+          nodeSize: 30,
+          linkDistance: 70,
+        });
+        await graph.layout();
+        graph.fitView();
+      } catch { /* graph mid-destroy etc — non-fatal */ }
+    }
+    window.addEventListener('kg-auto-layout', handler);
+    return () => window.removeEventListener('kg-auto-layout', handler);
+  }, []);
+
   // Selection sync — host can drive selection from outside (e.g.,
   // from chat panel "highlight these nodes" or directive dispatcher).
   useEffect(() => {

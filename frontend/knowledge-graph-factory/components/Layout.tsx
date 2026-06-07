@@ -6,6 +6,9 @@ import ChatPanel from './ChatPanel';
 import ClaudeControlsPanel from './ClaudeControlsPanel';
 import ProposalReviewPanel from './ProposalReviewPanel';
 import RendererToggle from './RendererToggle';
+import ThemePicker from './ThemePicker';
+import ResizableHandle from './ResizableHandle';
+import AutoLayoutButton from './AutoLayoutButton';
 import { BotIcon, XIcon } from './Icons';
 import type {
   AiProposal,
@@ -642,6 +645,15 @@ const Layout: React.FC = () => {
            * discoverable without scrolling. View-affecting controls
            * belong before secondary actions. */}
           <RendererToggle />
+          {/* Graph theme picker — orthogonal axis to the renderer.
+           * Engine = which canvas library; theme = which visual language.
+           * Phase 3 of the frontend touchup plan. */}
+          <ThemePicker />
+          {/* Auto-layout — rebalances node positions using dagre
+           * (React Flow) or G6's force algo. Source-data positions
+           * are not topology-aware; this is the biggest single fix
+           * for "the visualizer's layout isn't right." */}
+          <AutoLayoutButton />
           {/* Stage 6: SAG Context Visibility Profile selector. */}
           <label
             style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px' }}
@@ -843,6 +855,7 @@ const Layout: React.FC = () => {
         </div>
 
         <aside className={`kg-panel ${isPanelOpen ? 'kg-panel--open' : ''}`} aria-label="Task inspector">
+          <ResizableHandle />
           <button
             type="button"
             className="kg-panel-tab"
