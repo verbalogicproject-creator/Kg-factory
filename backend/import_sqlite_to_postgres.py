@@ -90,6 +90,22 @@ _EDGE_JSON_FIELDS = (
     "synergy", "examples", "conditions", "impact", "anti_pattern",
 )
 
+# SQLite's dynamic typing let SAG/Claude write categorical strings into
+# edges.confidence ('high'/'medium'/'low'). Postgres column is double
+# precision, so map to Likert-style numeric anchors. Unknown text falls
+# through to None so the row still loads.
+_CONFIDENCE_MAP: Dict[str, float] = {"high": 0.9, "medium": 0.6, "low": 0.3}
+
+
+def _coerce_confidence(value: Any) -> Optional[float]:
+    if value is None:
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        return _CONFIDENCE_MAP.get(value.strip().lower())
+    return None
+
 
 # ════════════════════════════════════════════════════════════════════
 # Summary tracking
@@ -102,6 +118,7 @@ class ImportSummary:
     nodes_imported: int = 0
     edges_imported: int = 0
     edges_dropped_null: int = 0
+    edges_dropped_orphan: int = 0
     sag_events_imported: int = 0
     sag_messages_imported: int = 0
     sag_commands_imported: int = 0
@@ -121,6 +138,8 @@ class ImportSummary:
             f"  Edges imported:            {self.edges_imported}",
             f"  Edges dropped (NULL ends): {self.edges_dropped_null}"
             f"   ← Red Team #5 guard",
+            f"  Edges dropped (orphan):    {self.edges_dropped_orphan}"
+            f"   ← FK guard (endpoint missing in nodes)",
             "  ─── SAG ───",
             f"  Events:                    {self.sag_events_imported}",
             f"  Messages:                  {self.sag_messages_imported}",
@@ -237,6 +256,7 @@ def import_graph(
 
         # nodes (paginated to avoid OOM on web-components 1770)
         node_count = 0
+        valid_ids: set[str] = set()
         for batch in _chunked(
             sq.execute(f"SELECT * FROM {nodes_tbl}"), size=500,
         ):
@@ -248,6 +268,7 @@ def import_graph(
                     row["description"] if "description" in row.keys() else None,
                     json.dumps(attrs), json.dumps(scalars),
                 ))
+                valid_ids.add(row["id"])
                 node_count += 1
             cur.executemany(
                 "INSERT INTO nodes (graph_id, id, type, name, description, "
@@ -256,9 +277,10 @@ def import_graph(
                 rows,
             )
 
-        # edges with NULL filtering
+        # edges with NULL filtering + orphan (FK) filtering
         edge_count = 0
         dropped = 0
+        dropped_orphan = 0
         for batch in _chunked(
             sq.execute(f"SELECT * FROM {edges_tbl}"), size=500,
         ):
@@ -269,9 +291,12 @@ def import_graph(
                 if f_val is None or t_val is None:
                     dropped += 1
                     continue
+                if f_val not in valid_ids or t_val not in valid_ids:
+                    dropped_orphan += 1
+                    continue
                 attrs = _split_edge_jsonb(row)
                 weight = row["weight"] if "weight" in row.keys() else None
-                confidence = (
+                confidence = _coerce_confidence(
                     row["confidence"] if "confidence" in row.keys() else None
                 )
                 rows.append((
@@ -297,9 +322,11 @@ def import_graph(
     summary.nodes_imported += node_count
     summary.edges_imported += edge_count
     summary.edges_dropped_null += dropped
+    summary.edges_dropped_orphan += dropped_orphan
     summary.per_graph.append({
         "slug": slug, "nodes": node_count,
         "edges": edge_count, "dropped": dropped,
+        "dropped_orphan": dropped_orphan,
     })
 
 
