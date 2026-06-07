@@ -392,7 +392,10 @@ const Layout: React.FC = () => {
   const handleElementClick = useCallback((element: Node | Edge, type: 'node' | 'edge') => {
     const itemData = type === 'node' ? element.data.nodeData : element.data.edgeData;
     setSelectedItem({ type, data: itemData });
-    setIsPanelOpen(true);
+    // Drawer no longer auto-opens on every click — Phase 1 made the
+    // center-bottom pull tab discoverable enough that the user can open
+    // the inspector deliberately. Selection state still updates so the
+    // drawer reflects the latest pick whenever it does get opened.
 
     if (type === 'node') {
       const nextSelectedNodes = selectedNodes.includes(element.id)
