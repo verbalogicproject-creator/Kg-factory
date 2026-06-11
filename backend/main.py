@@ -29,6 +29,7 @@ import kg_intelligence as intelligence
 import provider_router
 import rag_studio
 import sag_profiles
+import sag
 from auth import verify_admin_key, verify_agent_key
 
 # Load environment variables
@@ -2879,6 +2880,123 @@ if os.getenv("KG_DISABLE_MCP", "").lower() not in ("1", "true", "yes"):
         )
 
 
+# ==================== HUB / SAG ENDPOINTS ====================
+# Backing the modules/Hub/HUB-BUILD-PROMPT.md contract.
+# Spec: modules/SAG/SAG-EVENT-PROTOCOL.md (sag-event-protocol/1.0).
+# Wire summary: backend/HUB-WIRING.md.
+
+
+class SAGOperationRequest(BaseModel):
+    target: Dict[str, Any]
+    input: str
+    payload: Dict[str, Any] = {}
+    session_id: str
+    intent_user: Optional[Dict[str, Any]] = None
+    intent_ai: Optional[Dict[str, Any]] = None
+    trace_id: Optional[str] = None
+
+
+class SAGDeicticQueryRequest(BaseModel):
+    query: Dict[str, Any]
+    session_id: str
+
+
+@app.get("/api/studios")
+async def hub_list_studios(agent_id: str = Depends(verify_agent_key)):
+    """List studios discovered under modules/*/ (Hub build prompt §5.2).
+
+    Returns one entry per directory, with manifest_status reflecting whether
+    a parseable NOF/concept file was found. Registered studios include their
+    SAG namespace and registration timestamp.
+    """
+    try:
+        return {"studios": sag.list_studios(DATABASE_PATH)}
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"list_studios failed: {e}")
+
+
+@app.get("/api/studios/{studio_id}/manifest")
+async def hub_get_studio_manifest(
+    studio_id: str,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Return the parsed manifest for a single studio (Hub build prompt §5.2)."""
+    manifest = sag.get_manifest(studio_id)
+    if manifest is None:
+        raise HTTPException(status_code=404, detail=f"studio {studio_id!r} not found")
+    return manifest
+
+
+@app.post("/api/sag/operation")
+async def hub_sag_operation(
+    body: SAGOperationRequest,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Operation call per SAG spec §5.
+
+    Target shapes:
+      - {"system": "sag", "kind": "<reserved>"} — emit a meta.*/sag.* event directly.
+      - {"node_id": "<id>", "studio": "<studio_id>"} — call into a studio input.
+      - {"deictic": {<query>}, "studio": "<studio_id>"} — deictic-resolved target.
+
+    For v1, the studio-dispatch path records the call as a fact but does not
+    yet dispatch to a studio handler (no studios are registered with handlers
+    in this release). The meta.* path is fully functional.
+    """
+    try:
+        event = sag.operation_call(
+            DATABASE_PATH,
+            target=body.target,
+            input_name=body.input,
+            payload=body.payload,
+            session_id=body.session_id,
+            caller_id=agent_id,
+            intent_user=body.intent_user,
+            intent_ai=body.intent_ai,
+            trace_id=body.trace_id,
+        )
+        return {"event": event}
+    except sag.CallRejected as rejected:
+        # Rejection event was already recorded by sag.operation_call.
+        raise HTTPException(status_code=400, detail=str(rejected))
+    except ValueError as bad:
+        raise HTTPException(status_code=400, detail=str(bad))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"operation_call failed: {e}")
+
+
+@app.post("/api/sag/deictic-query")
+async def hub_sag_deictic(
+    body: SAGDeicticQueryRequest,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Deictic query per SAG spec §7.
+
+    Accepts either a structured query or a named-shortcut form like
+    {"shortcut": "last_touch"}. Returns the matching events (possibly empty).
+    """
+    try:
+        events = sag.resolve_deictic(
+            DATABASE_PATH,
+            body.query,
+            session_id=body.session_id,
+        )
+        return {"events": events}
+    except ValueError as bad:
+        raise HTTPException(status_code=400, detail=str(bad))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"deictic_query failed: {e}")
+
+
+@app.get("/api/sag/catalog")
+async def hub_sag_catalog(agent_id: str = Depends(verify_agent_key)):
+    """Return the full SAG event-kind catalog (§3.3) for Hub Browser pane."""
+    try:
+        return {"catalog": sag.list_catalog(DATABASE_PATH)}
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"list_catalog failed: {e}")
+
+
 # ==================== STARTUP ====================
 
 @app.on_event("startup")
@@ -2894,6 +3012,7 @@ async def startup_event():
         intelligence.ensure_intelligence_tables()
         rag_studio.ensure_tables()
         collab._ensure_sag_tables()
+        sag.ensure_sag_schema(DATABASE_PATH)
         sag_profiles.load_profiles(BACKEND_DIR / "sag_profiles.yaml")
         # Stage 10b: rehydrate persistent runtime config (tier overrides
         # + bucket knobs) from sag_runtime_config so restarts are silent.

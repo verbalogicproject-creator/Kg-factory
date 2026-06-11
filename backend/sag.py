@@ -1,0 +1,1080 @@
+"""SAG service — conforms to sag-event-protocol/1.0 (modules/SAG/SAG-EVENT-PROTOCOL.md).
+
+Responsibilities:
+  - Catalog of (kind, schema_version) entries (§3.3).
+  - Operation calls into studio inputs (§5).
+  - Deictic / general event queries (§7).
+  - Direct emission of reserved-namespace kinds (meta.*, sag.*) owned by SAG itself.
+
+Persistence: reuses collaboration_events. Extra SAG-canonical columns are added
+via ALTER in _extend_sag_columns(). The existing event_type column maps to SAG's
+`kind`; existing event_id maps to `id`; SAG-only fields (trace_id, source_node,
+target_node, intent_user, intent_ai, caller_id, studio) are new columns.
+
+v1 simplifications:
+  - No catalog-time payload schema validation (deferred to v1.1). Kinds are
+    validated for namespace + naming rules per §3.1 / §3.2 only.
+  - meta.user_message / meta.assistant_message / meta.system_notice are
+    bootstrap-registered by SAG itself. Pending promotion to the SAG spec proper.
+  - Single-writer SQLite, matches §8.6.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import sqlite3
+import time
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+# ---------------------------------------------------------------------------
+# Constants
+# ---------------------------------------------------------------------------
+
+SAG_PROTOCOL_VERSION = "sag-event-protocol/1.0"
+
+# §3.2 — reserved namespaces.
+RESERVED_NAMESPACES = ("sag", "meta")
+
+# §3.1 — character rules.
+_NAME_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+_KIND_RE = re.compile(r"^([a-z][a-z0-9_]*)\.([a-z][a-z0-9_]*)$")
+
+# Bootstrap catalog: kinds owned by SAG itself that need to be available
+# before any studio registers. Each entry: (kind, schema_version, payload_schema, intent_user_schema, intent_ai_schema).
+# Schemas are stored as JSON objects but are NOT validated against in v1.
+# They are documentation of the contract; v1.1 will enforce them.
+_BOOTSTRAP_CATALOG: List[Tuple[str, str, Dict, Optional[Dict], Optional[Dict]]] = [
+    # User-facing chat events (Hub-build §2.1; pending promotion to SAG spec).
+    (
+        "meta.user_message",
+        "1.0",
+        {"text": {"type": "string", "required": True}},
+        None,
+        None,
+    ),
+    (
+        "meta.assistant_message",
+        "1.0",
+        {
+            "text": {"type": "string", "required": True},
+            "model": {"type": "string", "required": False},
+        },
+        None,
+        None,
+    ),
+    (
+        "meta.system_notice",
+        "1.0",
+        {
+            "text": {"type": "string", "required": True},
+            "severity": {"type": "enum", "values": ["info", "warn", "error"], "required": True},
+        },
+        None,
+        None,
+    ),
+    # SAG lifecycle (§8.5).
+    ("sag.studio_registered", "1.0", {"studio_id": {"type": "string", "required": True}}, None, None),
+    ("sag.studio_registration_failed", "1.0", {"studio_id": {"type": "string", "required": True}, "reason": {"type": "string", "required": True}}, None, None),
+    ("sag.studio_loaded", "1.0", {"studio_id": {"type": "string", "required": True}}, None, None),
+    ("sag.studio_unloaded", "1.0", {"studio_id": {"type": "string", "required": True}}, None, None),
+    ("sag.session_started", "1.0", {}, None, None),
+    ("sag.session_ended", "1.0", {}, None, None),
+    # SAG rejection kinds (§5.5).
+    ("sag.target_not_found", "1.0", {"target": {"type": "string", "required": True}}, None, None),
+    ("sag.input_not_declared", "1.0", {"input": {"type": "string", "required": True}, "declared_inputs": {"type": "list", "required": True}}, None, None),
+    ("sag.emit_point_missing", "1.0", {"input": {"type": "string", "required": True}}, None, None),
+    ("sag.payload_validation_failed", "1.0", {"violations": {"type": "list", "required": True}}, None, None),
+    ("sag.intent_validation_failed", "1.0", {"slot": {"type": "string", "required": True}, "violations": {"type": "list", "required": True}}, None, None),
+    ("sag.caller_unauthorized", "1.0", {"caller_id": {"type": "string", "required": True}}, None, None),
+    ("sag.signal_routed", "1.0", {"from_studio": {"type": "string", "required": True}, "to_studio": {"type": "string", "required": True}}, None, None),
+]
+
+# Modules directory — studio discovery scans this.
+REPO_ROOT = Path(__file__).resolve().parent.parent
+MODULES_DIR = REPO_ROOT / "modules"
+
+
+# ---------------------------------------------------------------------------
+# UUIDv7 helper (§2.4)
+# ---------------------------------------------------------------------------
+
+_uuid7_lock_state = {"last_ms": 0, "counter": 0}
+
+
+def uuid7() -> str:
+    """Generate a UUIDv7 string per RFC 9562.
+
+    48 bits ms timestamp + 4 bit version + 12 bits counter + 2 bit variant + 62 bits random.
+    The counter rolls within the same millisecond to preserve monotonic ordering
+    when multiple events land in the same ms; matches §2.4's monotonicity rule.
+    """
+    ms = int(time.time() * 1000)
+    if ms == _uuid7_lock_state["last_ms"]:
+        _uuid7_lock_state["counter"] += 1
+    else:
+        _uuid7_lock_state["last_ms"] = ms
+        _uuid7_lock_state["counter"] = 0
+    counter = _uuid7_lock_state["counter"] & 0x0FFF
+
+    rand = bytearray(os.urandom(10))
+    # First 6 bytes = ms timestamp (big-endian).
+    ts = ms.to_bytes(6, "big")
+    # Bytes 6-7: version (4 bits) + counter (12 bits).
+    b6 = 0x70 | ((counter >> 8) & 0x0F)
+    b7 = counter & 0xFF
+    # Bytes 8-15: variant (2 bits) + 62 bits random.
+    rand[2] = (rand[2] & 0x3F) | 0x80
+    full = ts + bytes([b6, b7]) + bytes(rand[2:10])
+    return str(uuid.UUID(bytes=full))
+
+
+def _now_utc_iso() -> str:
+    """Return microsecond-precision UTC ISO 8601 (§2.4)."""
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds")
+
+
+# ---------------------------------------------------------------------------
+# Validation helpers (§3.1, §3.2)
+# ---------------------------------------------------------------------------
+
+
+def _split_kind(kind: str) -> Tuple[str, str]:
+    """Split a kind into (namespace, event_name). Raises ValueError on invalid."""
+    m = _KIND_RE.match(kind)
+    if not m:
+        raise ValueError(f"invalid kind {kind!r}: must match [a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*")
+    return m.group(1), m.group(2)
+
+
+def _validate_kind_for_emit(kind: str, owner_namespace: Optional[str]) -> None:
+    """Validate a kind at emission time.
+
+    If owner_namespace is set, the kind's namespace MUST equal it (§3.2 ownership).
+    If owner_namespace is None (SAG-internal emission), reserved namespaces are
+    permitted; otherwise reserved namespaces are NOT permitted for studio callers.
+    """
+    namespace, _ = _split_kind(kind)
+    if owner_namespace is not None:
+        if namespace != owner_namespace:
+            raise ValueError(
+                f"kind {kind!r} does not belong to owner namespace {owner_namespace!r}"
+            )
+        if namespace in RESERVED_NAMESPACES:
+            raise ValueError(f"namespace {namespace!r} is reserved (sag.*, meta.*)")
+
+
+# ---------------------------------------------------------------------------
+# Schema migration + catalog table
+# ---------------------------------------------------------------------------
+
+
+def _column_exists(cursor: sqlite3.Cursor, table: str, column: str) -> bool:
+    cursor.execute(f"PRAGMA table_info({table})")
+    return any(row[1] == column for row in cursor.fetchall())
+
+
+def ensure_sag_schema(db_path: str) -> None:
+    """Idempotent migration: extend collaboration_events with SAG canonical
+    columns and create sag_catalog. Safe to run on every backend startup.
+    """
+    conn = sqlite3.connect(db_path)
+    cursor = conn.cursor()
+    try:
+        # Existing collaboration_events table is created by collaboration._ensure_sag_tables().
+        # Add SAG canonical fields if missing.
+        new_columns = [
+            ("trace_id", "TEXT"),
+            ("studio", "TEXT"),
+            ("source_node", "TEXT"),
+            ("target_node", "TEXT"),
+            ("intent_user", "TEXT"),
+            ("intent_ai", "TEXT"),
+            ("caller_id", "TEXT"),
+        ]
+        for name, sqltype in new_columns:
+            if not _column_exists(cursor, "collaboration_events", name):
+                cursor.execute(
+                    f"ALTER TABLE collaboration_events ADD COLUMN {name} {sqltype}"
+                )
+
+        # Indexes for SAG query patterns.
+        cursor.execute(
+            "CREATE INDEX IF NOT EXISTS idx_sag_events_kind ON collaboration_events(event_type)"
+        )
+        cursor.execute(
+            "CREATE INDEX IF NOT EXISTS idx_sag_events_trace ON collaboration_events(trace_id)"
+        )
+        cursor.execute(
+            "CREATE INDEX IF NOT EXISTS idx_sag_events_target_node ON collaboration_events(target_node)"
+        )
+        cursor.execute(
+            "CREATE INDEX IF NOT EXISTS idx_sag_events_studio ON collaboration_events(studio)"
+        )
+
+        # Catalog table.
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS sag_catalog (
+                kind TEXT NOT NULL,
+                schema_version TEXT NOT NULL,
+                payload_schema TEXT NOT NULL,
+                intent_user_schema TEXT,
+                intent_ai_schema TEXT,
+                owner_studio TEXT NOT NULL,
+                registered_at TEXT NOT NULL,
+                deprecated_at TEXT,
+                PRIMARY KEY (kind, schema_version)
+            )
+            """
+        )
+
+        # Studio registration table (§8.4).
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS sag_studios (
+                studio_id TEXT PRIMARY KEY,
+                namespace TEXT NOT NULL UNIQUE,
+                display_name TEXT,
+                manifest_path TEXT,
+                registered_at TEXT NOT NULL,
+                active INTEGER NOT NULL DEFAULT 1
+            )
+            """
+        )
+
+        conn.commit()
+
+        # Bootstrap the meta.* and sag.* catalog entries owned by SAG itself.
+        _bootstrap_catalog(cursor)
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _bootstrap_catalog(cursor: sqlite3.Cursor) -> None:
+    """Insert SAG-owned catalog entries if not already present."""
+    now = _now_utc_iso()
+    for kind, version, payload_schema, intent_user_schema, intent_ai_schema in _BOOTSTRAP_CATALOG:
+        cursor.execute(
+            "SELECT 1 FROM sag_catalog WHERE kind = ? AND schema_version = ?",
+            (kind, version),
+        )
+        if cursor.fetchone():
+            continue
+        cursor.execute(
+            """
+            INSERT INTO sag_catalog
+            (kind, schema_version, payload_schema, intent_user_schema, intent_ai_schema, owner_studio, registered_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                kind,
+                version,
+                json.dumps(payload_schema),
+                json.dumps(intent_user_schema) if intent_user_schema else None,
+                json.dumps(intent_ai_schema) if intent_ai_schema else None,
+                "_sag",
+                now,
+            ),
+        )
+
+
+# ---------------------------------------------------------------------------
+# Event recording
+# ---------------------------------------------------------------------------
+
+
+def record_event(
+    db_path: str,
+    *,
+    kind: str,
+    session_id: str,
+    caller_id: str,
+    payload: Optional[Dict[str, Any]] = None,
+    intent_user: Optional[Dict[str, Any]] = None,
+    intent_ai: Optional[Dict[str, Any]] = None,
+    source_node: Optional[str] = None,
+    target_node: Optional[str] = None,
+    trace_id: Optional[str] = None,
+    schema_version: str = "1.0",
+    owner_namespace: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Record a SAG event per §2.
+
+    Synchronous, durable, returns the full event dict including SAG-set fields
+    (id, timestamp, studio, sequence). Per §8.1, the event MUST be queryable
+    after this returns.
+
+    If owner_namespace is supplied, the kind's namespace must equal it
+    (studios cannot emit under other studios' namespaces, §3.2). If None,
+    SAG itself is emitting (used for meta.*, sag.*, and the Hub-level paths).
+    """
+    _validate_kind_for_emit(kind, owner_namespace)
+    namespace, _ = _split_kind(kind)
+    event_id = uuid7()
+    timestamp = _now_utc_iso()
+    if trace_id is None:
+        trace_id = event_id
+    payload_json = json.dumps(payload or {})
+    intent_user_json = json.dumps(intent_user) if intent_user else None
+    intent_ai_json = json.dumps(intent_ai) if intent_ai else None
+
+    conn = sqlite3.connect(db_path)
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            "SELECT COALESCE(MAX(sequence), 0) + 1 FROM collaboration_events"
+        )
+        sequence = cursor.fetchone()[0]
+        cursor.execute(
+            """
+            INSERT INTO collaboration_events
+            (event_id, event_type, sequence, schema_version, session_id, timestamp,
+             active_profile, payload, trace_id, studio, source_node, target_node,
+             intent_user, intent_ai, caller_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                event_id,
+                kind,
+                sequence,
+                schema_version,
+                session_id,
+                timestamp,
+                None,  # active_profile (legacy; not used by SAG v1 path)
+                payload_json,
+                trace_id,
+                namespace,
+                source_node,
+                target_node,
+                intent_user_json,
+                intent_ai_json,
+                caller_id,
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    return {
+        "id": event_id,
+        "timestamp": timestamp,
+        "session_id": session_id,
+        "trace_id": trace_id,
+        "kind": kind,
+        "schema_version": schema_version,
+        "studio": namespace,
+        "source_node": source_node,
+        "target_node": target_node,
+        "payload": payload or {},
+        "intent_user": intent_user,
+        "intent_ai": intent_ai,
+        "caller_id": caller_id,
+        "sequence": sequence,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Operation calls (§5)
+# ---------------------------------------------------------------------------
+
+
+def operation_call(
+    db_path: str,
+    *,
+    target: Dict[str, Any],
+    input_name: str,
+    payload: Dict[str, Any],
+    session_id: str,
+    caller_id: str,
+    intent_user: Optional[Dict[str, Any]] = None,
+    intent_ai: Optional[Dict[str, Any]] = None,
+    trace_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Execute an operation call per §5.4.
+
+    target shapes (§5.3 + v1 extension):
+      - {"node_id": "<id>"} — direct node reference (defers to studio dispatch)
+      - {"deictic": {<query>}} — deictic expression resolved via query_events
+      - {"system": "sag", "kind": "<reserved>"} — v1 path for meta.*/sag.*
+        emissions that have no studio target. The Hub uses this to record
+        meta.user_message, meta.system_notice etc.
+
+    Returns the recorded event dict on success. Raises ValueError-derived
+    exceptions on rejection; the caller (FastAPI handler) is responsible for
+    converting these to HTTP 400/404 AND emitting the corresponding sag.*
+    rejection event (this function emits the rejection event itself before
+    raising, so the rejection is recorded as a fact per §5.5).
+    """
+    # v1 SAG-owned reserved-namespace path: no studio dispatch, direct emit.
+    if target.get("system") == "sag":
+        kind = target.get("kind")
+        if not kind:
+            raise ValueError("system='sag' target requires 'kind'")
+        # The 'input_name' for SAG-owned kinds is purely informational at v1;
+        # we accept any string but require the kind to be in the catalog.
+        if not _catalog_has(db_path, kind):
+            _record_rejection(
+                db_path,
+                rejection_kind="sag.input_not_declared",
+                trace_id=trace_id,
+                session_id=session_id,
+                caller_id=caller_id,
+                payload={"input": kind, "declared_inputs": _catalog_kinds(db_path)},
+            )
+            raise CallRejected(f"kind {kind!r} is not in the SAG catalog")
+        return record_event(
+            db_path,
+            kind=kind,
+            session_id=session_id,
+            caller_id=caller_id,
+            payload=payload,
+            intent_user=intent_user,
+            intent_ai=intent_ai,
+            trace_id=trace_id,
+            owner_namespace=None,  # SAG-internal emission
+        )
+
+    # Studio operation call path: deictic resolution + dispatch.
+    # v1: studio dispatch is not yet implemented (no studios are registered
+    # with handlers). We record the call as a fact but cannot dispatch.
+    if "deictic" in target:
+        resolved = resolve_deictic(db_path, target["deictic"], session_id=session_id)
+        if not resolved:
+            _record_rejection(
+                db_path,
+                rejection_kind="sag.target_not_found",
+                trace_id=trace_id,
+                session_id=session_id,
+                caller_id=caller_id,
+                payload={"target": json.dumps(target)},
+            )
+            raise CallRejected("deictic target resolved to no event")
+        target_node = resolved[0].get("target_node")
+    elif "node_id" in target:
+        target_node = target["node_id"]
+    else:
+        raise ValueError("target must specify one of: system, deictic, node_id")
+
+    # In v1, the operation call's kind is derived from the input_name with
+    # a "<studio>.<input_name>" shape. The studio_id MUST be supplied as
+    # target.studio for this path. (Strict §5.4 dispatch is v1.1.)
+    studio_id = target.get("studio")
+    if not studio_id:
+        raise ValueError("studio operation call requires target.studio")
+    kind = f"{studio_id}.{input_name}"
+    return record_event(
+        db_path,
+        kind=kind,
+        session_id=session_id,
+        caller_id=caller_id,
+        payload=payload,
+        intent_user=intent_user,
+        intent_ai=intent_ai,
+        target_node=target_node,
+        trace_id=trace_id,
+        owner_namespace=studio_id,
+    )
+
+
+class CallRejected(Exception):
+    """Raised when an operation call is rejected. The rejection event has already
+    been recorded; the caller should return 4xx with this exception's message."""
+
+
+def _record_rejection(
+    db_path: str,
+    *,
+    rejection_kind: str,
+    trace_id: Optional[str],
+    session_id: str,
+    caller_id: str,
+    payload: Dict[str, Any],
+) -> None:
+    """Record a sag.* rejection event per §5.5."""
+    record_event(
+        db_path,
+        kind=rejection_kind,
+        session_id=session_id,
+        caller_id=caller_id,
+        payload=payload,
+        trace_id=trace_id,
+        owner_namespace=None,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Catalog queries
+# ---------------------------------------------------------------------------
+
+
+def _catalog_has(db_path: str, kind: str) -> bool:
+    conn = sqlite3.connect(db_path)
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT 1 FROM sag_catalog WHERE kind = ?", (kind,))
+        return cursor.fetchone() is not None
+    finally:
+        conn.close()
+
+
+def _catalog_kinds(db_path: str) -> List[str]:
+    conn = sqlite3.connect(db_path)
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT DISTINCT kind FROM sag_catalog ORDER BY kind")
+        return [row[0] for row in cursor.fetchall()]
+    finally:
+        conn.close()
+
+
+def list_catalog(db_path: str) -> List[Dict[str, Any]]:
+    """Return all catalog entries. Used by the Hub's browser pane."""
+    conn = sqlite3.connect(db_path)
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            SELECT kind, schema_version, payload_schema, intent_user_schema,
+                   intent_ai_schema, owner_studio, registered_at, deprecated_at
+            FROM sag_catalog
+            ORDER BY kind, schema_version
+            """
+        )
+        return [
+            {
+                "kind": r[0],
+                "schema_version": r[1],
+                "payload_schema": json.loads(r[2]),
+                "intent_user_schema": json.loads(r[3]) if r[3] else None,
+                "intent_ai_schema": json.loads(r[4]) if r[4] else None,
+                "owner_studio": r[5],
+                "registered_at": r[6],
+                "deprecated_at": r[7],
+            }
+            for r in cursor.fetchall()
+        ]
+    finally:
+        conn.close()
+
+
+# ---------------------------------------------------------------------------
+# Query API (§7)
+# ---------------------------------------------------------------------------
+
+
+def query_events(
+    db_path: str,
+    *,
+    scope: Dict[str, Any],
+    filter: Optional[Dict[str, Any]] = None,
+    ordering: str = "desc",
+    limit: int = 1,
+    offset: int = 0,
+) -> List[Dict[str, Any]]:
+    """Execute a structured §7 query and return the matching events.
+
+    scope: one of {"session": "<id>" | "current"} or {"trace": "<id>"}.
+    filter: optional dict per §7.4 (kind, target_node, source_node, caller_id,
+            time_window, intent_user, intent_ai, payload).
+    ordering: 'asc' or 'desc' (default desc per §7.6).
+    limit: positive int. 0 means unlimited.
+    offset: non-negative int.
+
+    Returns a list (possibly empty) of complete event records per §2.
+    """
+    if ordering not in ("asc", "desc"):
+        raise ValueError(f"ordering must be 'asc' or 'desc', got {ordering!r}")
+
+    where: List[str] = []
+    params: List[Any] = []
+
+    # Scope.
+    if "session" in scope:
+        session = scope["session"]
+        if session == "current":
+            # "current" has no meaning at the storage layer — caller MUST
+            # supply a concrete session_id when constructing the query.
+            raise ValueError("scope.session must be a concrete session_id, not 'current'")
+        where.append("session_id = ?")
+        params.append(session)
+    elif "trace" in scope:
+        where.append("trace_id = ?")
+        params.append(scope["trace"])
+    else:
+        raise ValueError("scope must specify either 'session' or 'trace'")
+
+    # Filters.
+    if filter:
+        kind = filter.get("kind")
+        if kind:
+            if "*" in kind:
+                like = kind.replace("*", "%")
+                where.append("event_type LIKE ?")
+                params.append(like)
+            else:
+                where.append("event_type = ?")
+                params.append(kind)
+        for col_alias, sql_col in (
+            ("target_node", "target_node"),
+            ("source_node", "source_node"),
+            ("caller_id", "caller_id"),
+        ):
+            val = filter.get(col_alias)
+            if val is not None:
+                where.append(f"{sql_col} = ?")
+                params.append(val)
+        tw = filter.get("time_window")
+        if tw:
+            start = tw.get("start")
+            end = tw.get("end")
+            if start:
+                where.append("timestamp >= ?")
+                params.append(start)
+            if end:
+                where.append("timestamp <= ?")
+                params.append(end)
+        # JSON-field predicates (intent_user/intent_ai/payload).
+        # SQLite json_extract is used for equality matching only in v1.
+        for json_col in ("intent_user", "intent_ai", "payload"):
+            predicate = filter.get(json_col)
+            if not predicate:
+                continue
+            for field, expected in predicate.items():
+                if isinstance(expected, dict):
+                    # Comparison operators (lt/le/gt/ge/eq/ne) for numeric.
+                    for op, value in expected.items():
+                        sql_op = {"eq": "=", "ne": "!=", "lt": "<", "le": "<=", "gt": ">", "ge": ">="}[op]
+                        where.append(f"json_extract({json_col}, '$.{field}') {sql_op} ?")
+                        params.append(value)
+                else:
+                    where.append(f"json_extract({json_col}, '$.{field}') = ?")
+                    params.append(expected)
+
+    sql = (
+        "SELECT event_id, timestamp, session_id, trace_id, event_type, "
+        "schema_version, studio, source_node, target_node, payload, "
+        "intent_user, intent_ai, caller_id, sequence "
+        "FROM collaboration_events"
+    )
+    if where:
+        sql += " WHERE " + " AND ".join(where)
+    sql += f" ORDER BY sequence {'DESC' if ordering == 'desc' else 'ASC'}"
+    if limit > 0:
+        sql += " LIMIT ?"
+        params.append(limit)
+        if offset > 0:
+            sql += " OFFSET ?"
+            params.append(offset)
+
+    conn = sqlite3.connect(db_path)
+    try:
+        cursor = conn.cursor()
+        cursor.execute(sql, params)
+        rows = cursor.fetchall()
+    finally:
+        conn.close()
+
+    return [_row_to_event(r) for r in rows]
+
+
+def _row_to_event(row: tuple) -> Dict[str, Any]:
+    return {
+        "id": row[0],
+        "timestamp": row[1],
+        "session_id": row[2],
+        "trace_id": row[3],
+        "kind": row[4],
+        "schema_version": row[5],
+        "studio": row[6],
+        "source_node": row[7],
+        "target_node": row[8],
+        "payload": json.loads(row[9]) if row[9] else {},
+        "intent_user": json.loads(row[10]) if row[10] else None,
+        "intent_ai": json.loads(row[11]) if row[11] else None,
+        "caller_id": row[12],
+        "sequence": row[13],
+    }
+
+
+# ---------------------------------------------------------------------------
+# Deictic resolution (§7)
+# ---------------------------------------------------------------------------
+
+
+_NAMED_SHORTCUTS = {
+    "last_touch",
+    "last_n_touches",
+    "nth_last_touch",
+    "last_touch_of_kind",
+    "last_touch_on_node",
+    "events_in_trace",
+    "events_in_session",
+    "last_touch_with_intent",
+}
+
+
+def resolve_deictic(
+    db_path: str,
+    query: Dict[str, Any],
+    *,
+    session_id: str,
+) -> List[Dict[str, Any]]:
+    """Resolve a deictic query and return matching events (§7).
+
+    Accepts either a structured query (with scope/filter/ordering/limit/offset)
+    or a named shortcut dict like {"shortcut": "last_touch"} per §7.6.
+    `session_id` provides the value for the "current" scope sentinel.
+    """
+    if "shortcut" in query:
+        return _resolve_shortcut(db_path, query, session_id=session_id)
+
+    # Structured query: substitute session=current if used.
+    scope = dict(query.get("scope", {}))
+    if scope.get("session") == "current":
+        scope["session"] = session_id
+    return query_events(
+        db_path,
+        scope=scope,
+        filter=query.get("filter"),
+        ordering=query.get("ordering", "desc"),
+        limit=query.get("limit", 1),
+        offset=query.get("offset", 0),
+    )
+
+
+def _resolve_shortcut(
+    db_path: str,
+    query: Dict[str, Any],
+    *,
+    session_id: str,
+) -> List[Dict[str, Any]]:
+    """Desugar a named shortcut per §7.6 and execute."""
+    name = query["shortcut"]
+    args = query.get("args", {})
+    if name not in _NAMED_SHORTCUTS:
+        raise ValueError(f"unknown deictic shortcut {name!r}")
+
+    if name == "last_touch":
+        return query_events(db_path, scope={"session": session_id}, ordering="desc", limit=1)
+    if name == "last_n_touches":
+        n = int(args.get("n", 1))
+        return query_events(db_path, scope={"session": session_id}, ordering="desc", limit=n)
+    if name == "nth_last_touch":
+        n = int(args.get("n", 1))
+        return query_events(db_path, scope={"session": session_id}, ordering="desc", limit=1, offset=max(0, n - 1))
+    if name == "last_touch_of_kind":
+        kind = args.get("kind")
+        if not kind:
+            raise ValueError("last_touch_of_kind requires args.kind")
+        return query_events(db_path, scope={"session": session_id}, filter={"kind": kind}, ordering="desc", limit=1)
+    if name == "last_touch_on_node":
+        node_id = args.get("node_id")
+        if not node_id:
+            raise ValueError("last_touch_on_node requires args.node_id")
+        return query_events(db_path, scope={"session": session_id}, filter={"target_node": node_id}, ordering="desc", limit=1)
+    if name == "events_in_trace":
+        trace_id = args.get("trace_id")
+        if not trace_id:
+            raise ValueError("events_in_trace requires args.trace_id")
+        return query_events(db_path, scope={"trace": trace_id}, ordering="asc", limit=int(args.get("limit", 1000)))
+    if name == "events_in_session":
+        target_session = args.get("session_id", session_id)
+        return query_events(db_path, scope={"session": target_session}, ordering="asc", limit=int(args.get("limit", 1000)))
+    if name == "last_touch_with_intent":
+        slot = args.get("slot")
+        predicate = args.get("predicate", {})
+        if slot not in ("intent_user", "intent_ai"):
+            raise ValueError("last_touch_with_intent requires slot in {intent_user, intent_ai}")
+        return query_events(
+            db_path,
+            scope={"session": session_id},
+            filter={slot: predicate},
+            ordering="desc",
+            limit=1,
+        )
+    # Unreachable; the membership check above covers all cases.
+    raise AssertionError(f"shortcut {name!r} not handled")
+
+
+# ---------------------------------------------------------------------------
+# Studio discovery
+# ---------------------------------------------------------------------------
+
+
+def list_studios(db_path: str) -> List[Dict[str, Any]]:
+    """Discover studios under modules/*/.
+
+    Returns one entry per directory under modules/. For each, attempts to read
+    a manifest (manifest.nof.md, concept.md, or main-concept.md) and exposes
+    whatever metadata is parseable. Stubs are honest: studios without a manifest
+    return manifest_status="missing".
+    """
+    if not MODULES_DIR.exists():
+        return []
+
+    # Pull registered-studio rows so we can join.
+    registered = _get_registered_studios(db_path)
+    registered_by_id = {s["studio_id"]: s for s in registered}
+
+    studios: List[Dict[str, Any]] = []
+    for child in sorted(MODULES_DIR.iterdir()):
+        if not child.is_dir():
+            continue
+        studio_id = child.name
+        manifest_info = _find_manifest(child)
+        entry = {
+            "studio_id": studio_id,
+            "directory": str(child.relative_to(REPO_ROOT)),
+            "manifest_status": manifest_info["status"],
+            "manifest_path": manifest_info["path"],
+            "display_name": manifest_info.get("display_name") or studio_id,
+            "description": manifest_info.get("description"),
+            "registered": studio_id in registered_by_id,
+        }
+        if studio_id in registered_by_id:
+            entry["registered_at"] = registered_by_id[studio_id]["registered_at"]
+            entry["namespace"] = registered_by_id[studio_id]["namespace"]
+        studios.append(entry)
+    return studios
+
+
+def get_manifest(studio_id: str) -> Optional[Dict[str, Any]]:
+    """Return the parsed manifest of one studio, or None if missing.
+
+    v1 manifest parsing: extracts YAML frontmatter and the philosophy/description.
+    Full NOF §4 catalog parsing is deferred until a real NOF file appears.
+    """
+    if not _NAME_RE.match(studio_id) and studio_id not in {s.name for s in MODULES_DIR.iterdir() if s.is_dir()}:
+        # Allow dashes in directory names (e.g. agentic-studio, rag-graph-pipeline).
+        # The studio_id directly matches a directory name.
+        pass
+    studio_dir = MODULES_DIR / studio_id
+    if not studio_dir.is_dir():
+        return None
+    manifest_info = _find_manifest(studio_dir)
+    if manifest_info["status"] == "missing":
+        return {
+            "studio_id": studio_id,
+            "manifest_status": "missing",
+            "directory": str(studio_dir.relative_to(REPO_ROOT)),
+            "raw_content": None,
+            "frontmatter": None,
+            "sag_catalog": [],
+        }
+    path = REPO_ROOT / manifest_info["path"]
+    raw = path.read_text(encoding="utf-8")
+    return {
+        "studio_id": studio_id,
+        "manifest_status": manifest_info["status"],
+        "directory": str(studio_dir.relative_to(REPO_ROOT)),
+        "manifest_path": manifest_info["path"],
+        "raw_content": raw,
+        "frontmatter": _parse_frontmatter(raw),
+        "sag_catalog": _parse_sag_catalog_section(raw),
+    }
+
+
+def _find_manifest(studio_dir: Path) -> Dict[str, Any]:
+    """Locate a manifest file in a studio directory. Preference order:
+    *.nof.md, manifest.nof.md, concept.md, main-concept.md.
+
+    Returns dict with keys: status, path, display_name (optional), description (optional).
+    """
+    candidates = sorted(studio_dir.glob("*.nof.md")) + [
+        studio_dir / "manifest.nof.md",
+        studio_dir / "concept.md",
+        studio_dir / "main-concept.md",
+    ]
+    for p in candidates:
+        if p.exists() and p.is_file():
+            text = p.read_text(encoding="utf-8")
+            fm = _parse_frontmatter(text)
+            return {
+                "status": "found" if p.suffix == ".md" and "nof" in p.name else "informal",
+                "path": str(p.relative_to(REPO_ROOT)),
+                "display_name": fm.get("name") if fm else None,
+                "description": fm.get("description") if fm else _first_paragraph(text),
+            }
+    return {"status": "missing", "path": None}
+
+
+def _parse_frontmatter(text: str) -> Optional[Dict[str, Any]]:
+    """Extract YAML frontmatter as a dict. Returns None if absent.
+
+    Uses a minimal parser to avoid a YAML dependency. Only handles top-level
+    key: value pairs (strings, ints, booleans). Lists/maps are kept as raw strings.
+    """
+    if not text.startswith("---"):
+        return None
+    end = text.find("\n---", 3)
+    if end == -1:
+        return None
+    block = text[3:end].strip()
+    result: Dict[str, Any] = {}
+    current_key: Optional[str] = None
+    for line in block.splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if line.startswith(" ") and current_key:
+            # continuation of a list/map; store raw.
+            result.setdefault(current_key + "_raw", "")
+            result[current_key + "_raw"] += line + "\n"
+            continue
+        if ":" not in line:
+            continue
+        key, _, value = line.partition(":")
+        key = key.strip()
+        value = value.strip()
+        if value.startswith('"') and value.endswith('"'):
+            value = value[1:-1]
+        elif value.lower() in ("true", "false"):
+            value = value.lower() == "true"
+        elif value.isdigit():
+            value = int(value)
+        elif not value:
+            value = None
+        result[key] = value
+        current_key = key
+    return result if result else None
+
+
+def _parse_sag_catalog_section(text: str) -> List[Dict[str, Any]]:
+    """Extract entries under a '## SAG Catalog' section.
+
+    v1: returns the raw block text per-entry; structured parsing is deferred
+    to when at least one studio actually declares a catalog.
+    """
+    lines = text.splitlines()
+    in_section = False
+    entries: List[Dict[str, Any]] = []
+    buffer: List[str] = []
+    for line in lines:
+        if line.strip().startswith("## SAG Catalog"):
+            in_section = True
+            continue
+        if in_section and line.startswith("## "):
+            break
+        if in_section:
+            if line.startswith("- "):
+                if buffer:
+                    entries.append({"raw": "\n".join(buffer)})
+                buffer = [line]
+            elif buffer:
+                buffer.append(line)
+    if buffer:
+        entries.append({"raw": "\n".join(buffer)})
+    return entries
+
+
+def _first_paragraph(text: str) -> Optional[str]:
+    """Return the first non-empty, non-frontmatter, non-heading paragraph."""
+    in_fm = text.startswith("---")
+    fm_closed = not in_fm
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if in_fm and not fm_closed:
+            if line == "---":
+                fm_closed = True
+            continue
+        if not line:
+            continue
+        if line.startswith("#"):
+            continue
+        return line[:280]
+    return None
+
+
+# ---------------------------------------------------------------------------
+# Studio registration (§8.4)
+# ---------------------------------------------------------------------------
+
+
+def _get_registered_studios(db_path: str) -> List[Dict[str, Any]]:
+    conn = sqlite3.connect(db_path)
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT studio_id, namespace, display_name, manifest_path, registered_at, active "
+            "FROM sag_studios WHERE active = 1"
+        )
+        return [
+            {
+                "studio_id": r[0],
+                "namespace": r[1],
+                "display_name": r[2],
+                "manifest_path": r[3],
+                "registered_at": r[4],
+                "active": bool(r[5]),
+            }
+            for r in cursor.fetchall()
+        ]
+    finally:
+        conn.close()
+
+
+def register_studio(
+    db_path: str,
+    *,
+    studio_id: str,
+    namespace: str,
+    display_name: Optional[str] = None,
+    manifest_path: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Register a studio per §8.4. v1 simplification: no Phase 1 NOF parse
+    (the caller must have parsed and validated upstream). This function
+    handles Phases 2-4 (Submit, Validate, Commit).
+
+    Returns dict with studio_id, namespace, registered_at, and the recorded
+    sag.studio_registered event.
+    """
+    if not _NAME_RE.match(namespace):
+        raise ValueError(f"namespace {namespace!r} does not match [a-z][a-z0-9_]*")
+    if namespace in RESERVED_NAMESPACES:
+        raise ValueError(f"namespace {namespace!r} is reserved")
+
+    conn = sqlite3.connect(db_path)
+    try:
+        cursor = conn.cursor()
+        # Check namespace uniqueness.
+        cursor.execute(
+            "SELECT studio_id FROM sag_studios WHERE namespace = ? AND active = 1",
+            (namespace,),
+        )
+        existing = cursor.fetchone()
+        if existing and existing[0] != studio_id:
+            raise ValueError(
+                f"namespace {namespace!r} already owned by studio {existing[0]!r}"
+            )
+        now = _now_utc_iso()
+        cursor.execute(
+            """
+            INSERT OR REPLACE INTO sag_studios
+            (studio_id, namespace, display_name, manifest_path, registered_at, active)
+            VALUES (?, ?, ?, ?, ?, 1)
+            """,
+            (studio_id, namespace, display_name, manifest_path, now),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    event = record_event(
+        db_path,
+        kind="sag.studio_registered",
+        session_id="_sag_system",
+        caller_id="_sag",
+        payload={"studio_id": studio_id, "namespace": namespace},
+        owner_namespace=None,
+    )
+    return {
+        "studio_id": studio_id,
+        "namespace": namespace,
+        "registered_at": now,
+        "event": event,
+    }
