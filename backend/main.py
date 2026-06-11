@@ -56,9 +56,12 @@ app = FastAPI(
 )
 
 # CORS middleware
+# allow_origin_regex covers the dev-tunnel case (cloudflare/ngrok URLs rotate
+# on every restart). Literal CORS_ORIGINS still wins for hardcoded entries.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
+    allow_origin_regex=r"https://.*\.(trycloudflare\.com|ngrok-free\.dev|ngrok\.io)",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
