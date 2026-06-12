@@ -395,6 +395,7 @@ def operation_call(
     intent_user: Optional[Dict[str, Any]] = None,
     intent_ai: Optional[Dict[str, Any]] = None,
     trace_id: Optional[str] = None,
+    from_studio: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Execute an operation call per §5.4.
 
@@ -404,6 +405,12 @@ def operation_call(
       - {"system": "sag", "kind": "<reserved>"} — v1 path for meta.*/sag.*
         emissions that have no studio target. The Hub uses this to record
         meta.user_message, meta.system_notice etc.
+      - {"studio": "<id>"} together with a node_id / deictic / on its own —
+        studio dispatch. v1.1 emits a sag.signal_routed fact before the
+        studio's input kind event so the routing itself is auditable.
+
+    from_studio: optional caller-side studio_id used in sag.signal_routed.
+    When omitted on the studio-dispatch path, caller_id is used.
 
     Returns the recorded event dict on success. Raises ValueError-derived
     exceptions on rejection; the caller (FastAPI handler) is responsible for
@@ -441,8 +448,8 @@ def operation_call(
         )
 
     # Studio operation call path: deictic resolution + dispatch.
-    # v1: studio dispatch is not yet implemented (no studios are registered
-    # with handlers). We record the call as a fact but cannot dispatch.
+    # v1.1: dispatch records the call as a fact + emits sag.signal_routed.
+    # Handler dispatch is deferred to v1.2.
     if "deictic" in target:
         resolved = resolve_deictic(db_path, target["deictic"], session_id=session_id)
         if not resolved:
@@ -458,16 +465,45 @@ def operation_call(
         target_node = resolved[0].get("target_node")
     elif "node_id" in target:
         target_node = target["node_id"]
+    elif "studio" in target:
+        # Studio-only dispatch — no node-level addressing. Used for pure
+        # cross-studio messaging where the receiving studio doesn't address
+        # graph nodes (e.g. a skill catalog reacting to a select_skills input).
+        target_node = None
     else:
-        raise ValueError("target must specify one of: system, deictic, node_id")
+        raise ValueError("target must specify one of: system, deictic, node_id, studio")
 
-    # In v1, the operation call's kind is derived from the input_name with
+    # In v1.1, the operation call's kind is derived from the input_name with
     # a "<studio>.<input_name>" shape. The studio_id MUST be supplied as
-    # target.studio for this path. (Strict §5.4 dispatch is v1.1.)
+    # target.studio for this path. Before recording the studio's input kind,
+    # emit a sag.signal_routed event so the cross-studio routing itself
+    # becomes a queryable fact (closes the v1 "routing is invisible" gap).
     studio_id = target.get("studio")
     if not studio_id:
         raise ValueError("studio operation call requires target.studio")
     kind = f"{studio_id}.{input_name}"
+
+    # If the caller didn't generate a trace_id, generate one here so the
+    # signal_routed + input-kind events share it.
+    if trace_id is None:
+        trace_id = uuid7()
+
+    # Routing fact first (same trace_id propagates to the input event).
+    record_event(
+        db_path,
+        kind="sag.signal_routed",
+        session_id=session_id,
+        caller_id=caller_id,
+        payload={
+            "from_studio": from_studio or caller_id,
+            "to_studio": studio_id,
+            "input": input_name,
+        },
+        target_node=target_node,
+        trace_id=trace_id,
+        owner_namespace=None,  # SAG-internal emission
+    )
+
     return record_event(
         db_path,
         kind=kind,
@@ -1077,4 +1113,84 @@ def register_studio(
         "namespace": namespace,
         "registered_at": now,
         "event": event,
+    }
+
+
+def register_kind(
+    db_path: str,
+    *,
+    kind: str,
+    schema_version: str,
+    payload_schema: Dict[str, Any],
+    owner_studio: str,
+    intent_user_schema: Optional[Dict[str, Any]] = None,
+    intent_ai_schema: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Register a single (kind, schema_version) into sag_catalog (§3.3).
+
+    Idempotent — returns created=False when (kind, schema_version) is already
+    present, leaving the existing row untouched.
+
+    Validates:
+      - kind matches [a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*
+      - namespace is not reserved (sag.*, meta.* are SAG-internal only)
+      - kind's namespace equals owner_studio (kind belongs to its declared owner)
+    """
+    namespace, _ = _split_kind(kind)
+    if namespace in RESERVED_NAMESPACES:
+        raise ValueError(
+            f"namespace {namespace!r} is reserved (sag.*, meta.* are SAG-internal)"
+        )
+    if namespace != owner_studio:
+        raise ValueError(
+            f"kind {kind!r} namespace {namespace!r} does not match owner_studio {owner_studio!r}"
+        )
+    if not isinstance(schema_version, str) or not schema_version:
+        raise ValueError("schema_version must be a non-empty string")
+    if not isinstance(payload_schema, dict):
+        raise ValueError("payload_schema must be a JSON object")
+
+    now = _now_utc_iso()
+    conn = sqlite3.connect(db_path)
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT registered_at FROM sag_catalog WHERE kind = ? AND schema_version = ?",
+            (kind, schema_version),
+        )
+        existing = cursor.fetchone()
+        if existing:
+            return {
+                "kind": kind,
+                "schema_version": schema_version,
+                "owner_studio": owner_studio,
+                "registered_at": existing[0],
+                "created": False,
+            }
+        cursor.execute(
+            """
+            INSERT INTO sag_catalog
+            (kind, schema_version, payload_schema, intent_user_schema, intent_ai_schema, owner_studio, registered_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                kind,
+                schema_version,
+                json.dumps(payload_schema),
+                json.dumps(intent_user_schema) if intent_user_schema else None,
+                json.dumps(intent_ai_schema) if intent_ai_schema else None,
+                owner_studio,
+                now,
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    return {
+        "kind": kind,
+        "schema_version": schema_version,
+        "owner_studio": owner_studio,
+        "registered_at": now,
+        "created": True,
     }

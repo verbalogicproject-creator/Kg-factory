@@ -2897,11 +2897,25 @@ class SAGOperationRequest(BaseModel):
     intent_user: Optional[Dict[str, Any]] = None
     intent_ai: Optional[Dict[str, Any]] = None
     trace_id: Optional[str] = None
+    from_studio: Optional[str] = None  # used in sag.signal_routed on dispatch path
 
 
 class SAGDeicticQueryRequest(BaseModel):
     query: Dict[str, Any]
     session_id: str
+
+
+class SAGCatalogKindEntry(BaseModel):
+    kind: str
+    schema_version: str = "1.0"
+    payload_schema: Dict[str, Any]
+    intent_user_schema: Optional[Dict[str, Any]] = None
+    intent_ai_schema: Optional[Dict[str, Any]] = None
+
+
+class SAGCatalogRegisterRequest(BaseModel):
+    studio_id: str
+    kinds: List[SAGCatalogKindEntry]
 
 
 @app.get("/api/studios")
@@ -2957,6 +2971,7 @@ async def hub_sag_operation(
             intent_user=body.intent_user,
             intent_ai=body.intent_ai,
             trace_id=body.trace_id,
+            from_studio=body.from_studio,
         )
         return {"event": event}
     except sag.CallRejected as rejected:
@@ -2998,6 +3013,63 @@ async def hub_sag_catalog(agent_id: str = Depends(verify_agent_key)):
         return {"catalog": sag.list_catalog(DATABASE_PATH)}
     except Exception as e:  # noqa: BLE001
         raise HTTPException(status_code=500, detail=f"list_catalog failed: {e}")
+
+
+@app.post("/api/sag/catalog/register")
+async def hub_sag_catalog_register(
+    body: SAGCatalogRegisterRequest,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Register one or more event kinds into the SAG catalog (§3.3).
+
+    Body shape:
+      {
+        "studio_id": "skill_catalog",
+        "kinds": [
+          {
+            "kind": "skill_catalog.skills_selected",
+            "schema_version": "1.0",
+            "payload_schema": {...},
+            "intent_user_schema": null,
+            "intent_ai_schema": null
+          },
+          ...
+        ]
+      }
+
+    Each kind's namespace MUST equal `studio_id`. Reserved namespaces
+    (sag.*, meta.*) are rejected — only SAG itself owns those.
+
+    Idempotent on (kind, schema_version) — pre-existing entries are reported
+    in `skipped`, new inserts in `registered`. Reports per-kind errors in
+    `errors` (does not raise unless the request body is malformed).
+    """
+    registered: List[Dict[str, Any]] = []
+    skipped: List[Dict[str, Any]] = []
+    errors: List[Dict[str, Any]] = []
+    for entry in body.kinds:
+        try:
+            result = sag.register_kind(
+                DATABASE_PATH,
+                kind=entry.kind,
+                schema_version=entry.schema_version,
+                payload_schema=entry.payload_schema,
+                owner_studio=body.studio_id,
+                intent_user_schema=entry.intent_user_schema,
+                intent_ai_schema=entry.intent_ai_schema,
+            )
+            (registered if result["created"] else skipped).append(result)
+        except ValueError as bad:
+            errors.append({"kind": entry.kind, "error": str(bad)})
+        except Exception as e:  # noqa: BLE001
+            errors.append({"kind": entry.kind, "error": f"register_kind failed: {e}"})
+
+    return {
+        "studio_id": body.studio_id,
+        "registered": registered,
+        "skipped": skipped,
+        "errors": errors,
+    }
 
 
 # ==================== STARTUP ====================
