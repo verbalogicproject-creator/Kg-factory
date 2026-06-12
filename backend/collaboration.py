@@ -646,7 +646,8 @@ class CollaborationManager:
         cursor.execute(
             """
             SELECT event_id, event_type, sequence, schema_version, session_id,
-                   timestamp, active_profile, payload
+                   timestamp, active_profile, payload,
+                   trace_id, studio, intent_user, intent_ai, caller_id
             FROM collaboration_events
             WHERE sequence > ?
             ORDER BY sequence ASC
@@ -666,6 +667,11 @@ class CollaborationManager:
                 "timestamp": r[5],
                 "active_profile": r[6],
                 "payload": json.loads(r[7]) if r[7] else {},
+                "trace_id": r[8],
+                "studio": r[9],
+                "intent_user": json.loads(r[10]) if r[10] else None,
+                "intent_ai": json.loads(r[11]) if r[11] else None,
+                "caller_id": r[12],
             }
             for r in rows
         ]
