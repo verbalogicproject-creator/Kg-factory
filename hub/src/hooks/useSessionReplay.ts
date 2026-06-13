@@ -50,11 +50,19 @@ export function useSessionReplay(events: SAGEvent[]) {
       }
     }
 
-    setReplayState({
-      loadedStudios: Array.from(loadedStudiosSet),
-      focusedNodeId,
-      paneLayout,
-      lastEventId,
+    // Use functional update with bail-out: if derived state is identical to
+    // current state, return prev (same reference) so React skips re-rendering.
+    // This prevents runaway re-renders if the effect fires with unchanged data.
+    setReplayState((prev) => {
+      const nextStudios = Array.from(loadedStudiosSet);
+      if (
+        prev.focusedNodeId === focusedNodeId &&
+        prev.lastEventId === lastEventId &&
+        prev.loadedStudios.join('\0') === nextStudios.join('\0')
+      ) {
+        return prev;
+      }
+      return { loadedStudios: nextStudios, focusedNodeId, paneLayout, lastEventId };
     });
   }, [events, playheadIndex]);
 

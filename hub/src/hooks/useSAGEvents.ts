@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import type { SAGEvent } from '../types/sag';
 import { getEvents } from '../api/sag';
 import { getBaseUrl } from '../api/client';
@@ -149,8 +149,15 @@ export function useSAGEvents(sessionId: string) {
     };
   }, []);
 
-  // Filter events by current session_id
-  const sessionEvents = events.filter((ev) => ev.session_id === sessionId);
+  // Memoize filter so the returned reference only changes when the underlying
+  // events state or sessionId changes — not on every App re-render.  Without
+  // this, filter() returns a new array on every render, which triggers
+  // useSessionReplay's useEffect([events,...]) every render → setReplayState
+  // every render → infinite "Maximum update depth exceeded" loop.
+  const sessionEvents = useMemo(
+    () => events.filter((ev) => ev.session_id === sessionId),
+    [events, sessionId],
+  );
 
   return {
     events: sessionEvents,

@@ -13,6 +13,10 @@ import { recordError } from '../api/atlas';
 
 let _capturing = false;
 let _sessionId = '';
+// Per-type cooldown: don't POST the same error_type + message more than once
+// per 10 seconds to avoid flooding the backend during runaway render loops.
+const _lastSeen = new Map<string, number>();
+const COOLDOWN_MS = 10_000;
 
 function safeRecord(
   error_type: string,
@@ -21,6 +25,14 @@ function safeRecord(
   studio_id = '',
 ): void {
   if (_capturing) return;
+  // Cooldown: deduplicate the same error within the same 10s window client-side
+  // so a render loop doesn't generate thousands of POSTs.
+  const cooldownKey = `${error_type}\x00${message.slice(0, 120)}`;
+  const now = Date.now();
+  const last = _lastSeen.get(cooldownKey) ?? 0;
+  if (now - last < COOLDOWN_MS) return;
+  _lastSeen.set(cooldownKey, now);
+
   _capturing = true;
   recordError({ error_type, message, studio_id, session_id: _sessionId, stack_trace })
     .catch(() => {
@@ -63,10 +75,12 @@ export function installAtlasErrorCapture(sessionId: string): void {
     const msg = args
       .map((a) => (a instanceof Error ? a.message : String(a)))
       .join(' ');
-    // Only capture strings that look like actual errors (avoid noisy React
-    // dev warnings that are formatted as console.error but aren't bugs).
     if (msg.length > 0) {
-      safeRecord('browser.console_error', msg, err?.stack ?? '');
+      // Capture a real call stack via new Error() — React passes the error
+      // message as a string (not an Error object), so without this we'd have
+      // no trace to identify which component fired the warning.
+      const stack = err?.stack ?? new Error('(captured)').stack ?? '';
+      safeRecord('browser.console_error', msg, stack);
     }
   };
 }
