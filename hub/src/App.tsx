@@ -11,6 +11,7 @@ import { useSessionReplay } from './hooks/useSessionReplay';
 import { TransportBar } from './components/TransportBar';
 import { SessionPane } from './components/SessionPane';
 import { ChatPanel } from './components/ChatPanel';
+import { ContextTracksPanel } from './components/chat/ContextTracksPanel';
 import { EventStreamView } from './components/EventStreamView';
 import { PatchBayView } from './components/PatchBayView';
 import { BrowserPane } from './components/BrowserPane';
@@ -377,7 +378,7 @@ export default function App() {
               }}
               onLoadSession={setSessionId}
             />
-            <div style={{ height: '350px', borderTop: '1px solid var(--border-color)' }}>
+            <div style={{ height: '200px', borderTop: '1px solid var(--border-color)' }}>
               <ChatPanel
                 events={events}
                 sessionId={sessionId}
@@ -385,6 +386,14 @@ export default function App() {
                 chatInput={chatInput}
                 setChatInput={setChatInput}
               />
+            </div>
+            {/* Atlas v2 Stage 0 (D4) — context-tracks chat surface (AC-S0-16).
+                FL-Studio-mixer model: N named tracks, one model per track.
+                Lives alongside the legacy chat-as-event-log panel; the two
+                are not yet unified (Stage 5 may merge them once dogfood
+                surfaces clearer UX patterns). */}
+            <div style={{ height: '260px', borderTop: '1px solid var(--border-color)' }}>
+              <ContextTracksPanel sessionId={sessionId} />
             </div>
           </aside>
         )}
