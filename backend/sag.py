@@ -1290,6 +1290,50 @@ def register_studio(
     }
 
 
+# ---------------------------------------------------------------------------
+# Atlas helpers — awareness backend (§2.1.A of triple-module-plan-completion).
+# ---------------------------------------------------------------------------
+
+
+def upsert_studio_state(
+    db_path: str,
+    *,
+    studio_id: str,
+    session_id: str,
+    state_data: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Upsert one studio's state snapshot for a session.
+
+    Validates that studio_id is registered in sag_studios (same gate as
+    operation_call's dispatch path) — keeps state-push from spawning ghost
+    studio entries. Returns the new updated_at so callers can ack.
+    """
+    conn = sqlite3.connect(db_path)
+    try:
+        if conn.execute(
+            "SELECT 1 FROM sag_studios WHERE studio_id = ? AND active = 1",
+            (studio_id,),
+        ).fetchone() is None:
+            raise ValueError(
+                f"studio_id {studio_id!r} not registered in sag_studios; "
+                "call register_studio first"
+            )
+        updated_at = time.time()
+        conn.execute(
+            "INSERT OR REPLACE INTO sag_studio_states "
+            "(studio_id, session_id, state_data, updated_at) VALUES (?, ?, ?, ?)",
+            (studio_id, session_id, json.dumps(state_data or {}), updated_at),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return {
+        "studio_id": studio_id,
+        "session_id": session_id,
+        "updated_at": updated_at,
+    }
+
+
 def register_kind(
     db_path: str,
     *,

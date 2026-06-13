@@ -2925,6 +2925,17 @@ class SAGRegisterStudioRequest(BaseModel):
     manifest_path: Optional[str] = None
 
 
+# ─── Atlas (v2) ─────────────────────────────────────────────────────────
+# Awareness backend + context-tracks surface per
+# docs/plans/triple-module-plan-completion-2026-06-13.md §2.1.
+
+
+class AtlasStudioStateRequest(BaseModel):
+    studio_id: str
+    session_id: str
+    state_data: Dict[str, Any] = {}
+
+
 @app.get("/api/studios")
 async def hub_list_studios(agent_id: str = Depends(verify_agent_key)):
     """List studios discovered under modules/*/ (Hub build prompt §5.2).
@@ -3077,6 +3088,34 @@ async def hub_sag_catalog_register(
         "skipped": skipped,
         "errors": errors,
     }
+
+
+@app.post("/api/atlas/studio_state")
+async def atlas_upsert_studio_state(
+    body: AtlasStudioStateRequest,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Push a studio state snapshot.
+
+    Studios push their canvas / UI state here so /api/atlas/snapshot can
+    answer "what's the system state right now?" without replaying events.
+    Mirrors the awareness.py state-snapshot pattern documented in
+    triple-module-plan-completion-2026-06-13.md §2.1.A.
+
+    Requires studio_id to be registered in sag_studios (400 otherwise).
+    """
+    try:
+        result = sag.upsert_studio_state(
+            DATABASE_PATH,
+            studio_id=body.studio_id,
+            session_id=body.session_id,
+            state_data=body.state_data,
+        )
+        return result
+    except ValueError as bad:
+        raise HTTPException(status_code=400, detail=str(bad))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"upsert_studio_state failed: {e}")
 
 
 @app.post("/api/sag/register_studio")
