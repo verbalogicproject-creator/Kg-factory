@@ -1536,6 +1536,57 @@ def read_messages(
     ]
 
 
+def export_context_as_claude_jsonl(
+    db_path: str,
+    *,
+    context_id: str,
+) -> str:
+    """Render a context-track as a Claude-shaped .jsonl string.
+
+    Shape (one JSON object per line, no trailing newline):
+      {"type": "message", "role": "<role>", "content": "<content>",
+       "model": "<model_id>", "timestamp": <float>, "metadata": {...}}
+
+    Note: this is the *minimal canonical* shape — inspectable in a terminal
+    and parseable by any line-oriented tool. It is NOT byte-identical to
+    Claude Code's internal transcript format (which carries parentUuid
+    chains + a sessionId envelope per line). Stage 5 (claude-bridge studio)
+    is the slot for full bidirectional resume. For Stage 0 / AC-S0-18 the
+    user-visible promise is "you can pipe this into a Claude session as
+    context" — verified by piping into `claude --print` with the .jsonl
+    text as a leading user message block.
+    """
+    msgs = read_messages(db_path, context_id=context_id)
+    if not msgs:
+        # Distinguish empty-context from unknown-context. read_messages is
+        # permissive; we need the strict check here so callers see 404.
+        conn = sqlite3.connect(db_path)
+        try:
+            exists = conn.execute(
+                "SELECT 1 FROM sag_contexts WHERE id = ?", (context_id,)
+            ).fetchone()
+        finally:
+            conn.close()
+        if exists is None:
+            raise ValueError(f"context {context_id!r} not found")
+    lines = []
+    for m in msgs:
+        lines.append(
+            json.dumps(
+                {
+                    "type": "message",
+                    "role": m["role"],
+                    "content": m["content"],
+                    "model": m["model_id"],
+                    "timestamp": m["timestamp"],
+                    "metadata": m.get("metadata", {}),
+                },
+                ensure_ascii=False,
+            )
+        )
+    return "\n".join(lines)
+
+
 def delete_context(db_path: str, *, context_id: str) -> Dict[str, Any]:
     """Delete a context-track and all its messages.
 

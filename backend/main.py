@@ -8,7 +8,7 @@ FastAPI application providing:
 - Command execution interface
 """
 
-from fastapi import Depends, FastAPI, WebSocket, WebSocketDisconnect, HTTPException
+from fastapi import Depends, FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
@@ -2957,6 +2957,10 @@ class AtlasContextMessageRequest(BaseModel):
     metadata: Optional[Dict[str, Any]] = None
 
 
+class AtlasContextExportRequest(BaseModel):
+    format: str = "claude_jsonl"
+
+
 @app.get("/api/studios")
 async def hub_list_studios(agent_id: str = Depends(verify_agent_key)):
     """List studios discovered under modules/*/ (Hub build prompt §5.2).
@@ -3206,6 +3210,38 @@ async def atlas_read_messages(
         }
     except Exception as e:  # noqa: BLE001
         raise HTTPException(status_code=500, detail=f"read_messages failed: {e}")
+
+
+@app.post("/api/atlas/contexts/{context_id}/export")
+async def atlas_export_context(
+    context_id: str,
+    body: AtlasContextExportRequest,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Export a context-track as a Claude-shaped .jsonl string.
+
+    Per completion doc §2.1.B + AC-S0-18. Returned as a plain-text
+    response so the client can pipe it directly into Claude Code (or
+    save to disk for `claude --resume <path>`-style consumption).
+
+    Stage 0 emits the minimal canonical shape (see sag.export_context_as_claude_jsonl
+    docstring); Stage 5's claude-bridge studio is the slot for full
+    parentUuid-chained transcript shape if Checkpoint A/B surfaces want.
+    """
+    if body.format != "claude_jsonl":
+        raise HTTPException(
+            status_code=400,
+            detail=f"format {body.format!r} not supported (only 'claude_jsonl')",
+        )
+    try:
+        jsonl = sag.export_context_as_claude_jsonl(
+            DATABASE_PATH, context_id=context_id
+        )
+        return Response(content=jsonl, media_type="application/x-ndjson")
+    except ValueError as missing:
+        raise HTTPException(status_code=404, detail=str(missing))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"export_context failed: {e}")
 
 
 @app.delete("/api/atlas/contexts/{context_id}")
