@@ -3310,6 +3310,18 @@ async def atlas_record_error(
         raise HTTPException(status_code=500, detail=f"record_error failed: {e}")
 
 
+@app.post("/api/atlas/errors/{error_id}/resolve")
+async def atlas_resolve_error(
+    error_id: int,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Mark an error row as resolved so it disappears from the Atlas console."""
+    try:
+        return sag.resolve_error(DATABASE_PATH, error_id=error_id)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"resolve_error failed: {e}")
+
+
 @app.post("/api/sag/register_studio")
 async def hub_sag_register_studio(
     body: SAGRegisterStudioRequest,

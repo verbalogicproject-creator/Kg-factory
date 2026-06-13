@@ -1341,13 +1341,16 @@ def get_atlas_snapshot(
                 "error_type": r[1],
                 "message": r[2],
                 "studio_id": r[3],
-                "occurrences": r[4],
-                "first_seen": r[5],
-                "last_seen": r[6],
+                "session_id": r[4],
+                "stack_trace": r[5],
+                "occurrences": r[6],
+                "first_seen": r[7],
+                "last_seen": r[8],
             }
             for r in conn.execute(
-                "SELECT id, error_type, message, studio_id, occurrences, "
-                "first_seen, last_seen FROM sag_errors_dedup "
+                "SELECT id, error_type, message, studio_id, session_id, "
+                "stack_trace, occurrences, first_seen, last_seen "
+                "FROM sag_errors_dedup "
                 "WHERE resolved = 0 ORDER BY last_seen DESC LIMIT ?",
                 (limit_errors,),
             ).fetchall()
@@ -1672,6 +1675,28 @@ def record_error(
             }
         conn.commit()
         return result
+    finally:
+        conn.close()
+
+
+def resolve_error(db_path: str, *, error_id: int) -> Dict[str, Any]:
+    """Mark an error row as resolved (resolved=1).
+
+    Idempotent: resolving an already-resolved row returns ok=False with a
+    reason rather than raising, so the UI can safely retry.
+    """
+    now = time.time()
+    conn = sqlite3.connect(db_path)
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "UPDATE sag_errors_dedup SET resolved=1, last_seen=? WHERE id=? AND resolved=0",
+            (now, error_id),
+        )
+        conn.commit()
+        if cur.rowcount == 0:
+            return {"ok": False, "id": error_id, "reason": "not found or already resolved"}
+        return {"ok": True, "id": error_id, "resolved_at": now}
     finally:
         conn.close()
 

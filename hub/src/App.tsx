@@ -16,6 +16,8 @@ import { EventStreamView } from './components/EventStreamView';
 import { PatchBayView } from './components/PatchBayView';
 import { BrowserPane } from './components/BrowserPane';
 import { StudioPane } from './components/StudioPane';
+import { AtlasConsole } from './components/AtlasConsole';
+import { installAtlasErrorCapture } from './lib/atlas-console';
 
 // Icons
 import {
@@ -52,6 +54,12 @@ export default function App() {
       localStorage.setItem('hub_last_session_id', sessionId);
     }
   }, [sessionId]);
+
+  // Install Atlas global error capture once per session
+  useEffect(() => {
+    installAtlasErrorCapture(sessionId);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // intentionally run once on mount
 
   // Mobile viewport detection
   const [isMobile, setIsMobile] = useState(() => {
@@ -471,6 +479,9 @@ export default function App() {
           <Layers size={20} />
         </button>
       )}
+
+      {/* Atlas error console — fixed bottom-right, Ctrl+` to toggle */}
+      <AtlasConsole sessionId={sessionId} />
 
       {/* 5. Configuration Settings Modal */}
       {showConfig && (

@@ -22,6 +22,8 @@ export interface AtlasErrorRow {
   error_type: string;
   message: string;
   studio_id: string;
+  session_id: string;
+  stack_trace: string;
   occurrences: number;
   first_seen: number;
   last_seen: number;
@@ -162,6 +164,12 @@ export async function deleteContext(
     `/api/atlas/contexts/${encodeURIComponent(context_id)}`,
     { method: 'DELETE' },
   );
+}
+
+export async function resolveError(
+  error_id: number,
+): Promise<{ ok: boolean; id: number; resolved_at?: number; reason?: string }> {
+  return apiRequest(`/api/atlas/errors/${error_id}/resolve`, { method: 'POST' });
 }
 
 /** Exports a context as Claude-shaped .jsonl. Returned as the raw text. */
