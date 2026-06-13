@@ -2918,6 +2918,13 @@ class SAGCatalogRegisterRequest(BaseModel):
     kinds: List[SAGCatalogKindEntry]
 
 
+class SAGRegisterStudioRequest(BaseModel):
+    studio_id: str
+    namespace: str
+    display_name: Optional[str] = None
+    manifest_path: Optional[str] = None
+
+
 @app.get("/api/studios")
 async def hub_list_studios(agent_id: str = Depends(verify_agent_key)):
     """List studios discovered under modules/*/ (Hub build prompt §5.2).
@@ -3070,6 +3077,37 @@ async def hub_sag_catalog_register(
         "skipped": skipped,
         "errors": errors,
     }
+
+
+@app.post("/api/sag/register_studio")
+async def hub_sag_register_studio(
+    body: SAGRegisterStudioRequest,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Register a studio into sag_studios (§8.4).
+
+    Required before a studio can be the target of operation_call dispatch
+    (closes the v1.2 gap from poc-seam-d/REVIEW.md §1.5). Idempotent on
+    studio_id — a second call with the same (studio_id, namespace) is a
+    no-op rewrite preserving registered_at semantics via INSERT OR REPLACE.
+
+    Errors:
+      - 400 if namespace is reserved (sag.*, meta.*).
+      - 400 if namespace is already owned by a different active studio_id.
+    """
+    try:
+        result = sag.register_studio(
+            DATABASE_PATH,
+            studio_id=body.studio_id,
+            namespace=body.namespace,
+            display_name=body.display_name,
+            manifest_path=body.manifest_path,
+        )
+        return result
+    except ValueError as bad:
+        raise HTTPException(status_code=400, detail=str(bad))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"register_studio failed: {e}")
 
 
 # ==================== STARTUP ====================
