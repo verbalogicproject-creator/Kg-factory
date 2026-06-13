@@ -659,8 +659,8 @@ class CollaborationManager:
         conn.close()
         return [
             {
-                "event_id": r[0],
-                "event_type": r[1],
+                "id": r[0],        # SAG schema alias (event_id → id)
+                "kind": r[1],      # SAG schema alias (event_type → kind)
                 "sequence": r[2],
                 "schema_version": r[3],
                 "session_id": r[4],
