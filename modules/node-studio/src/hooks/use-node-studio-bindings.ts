@@ -11,10 +11,12 @@
  */
 
 import { useCallback, useRef } from 'react';
+import type { Connection } from '@xyflow/react';
 import type { CanvasActions, CanvasState } from '../canvas/viewport';
 import { nextGridPosition } from '../canvas/layout';
 import { DEFAULT_NODE_TYPE } from '../nodes/node-registry';
 import { confirmDeletion } from '../nodes/node-deletion';
+import { canonicalize } from '../edges/edge-connector';
 import type { StudioEmitter } from '../sag-adapter';
 
 export interface NodeStudioBindings {
@@ -35,6 +37,12 @@ export interface NodeStudioBindings {
    * event with the latest set.
    */
   handleSelectionChange(node_ids: string[]): void;
+  /**
+   * AC-S0-07 — connect two nodes (the React Flow onConnect callback shape).
+   * Generates the edge_id, drops the edge on the canvas, emits
+   * node_studio.edge_added with payload {edge_id, source, target}.
+   */
+  handleConnect(connection: Connection): Promise<string | null>;
 }
 
 export function useNodeStudioBindings(
@@ -138,11 +146,31 @@ export function useNodeStudioBindings(
     [emitter, canvas],
   );
 
+  const handleConnect = useCallback(
+    async (connection: Connection): Promise<string | null> => {
+      const canon = canonicalize(connection);
+      if (!canon) return null;
+      // canvas.addEdge rejects duplicate (source, target) silently — if
+      // it returns undefined we don't emit (canvas state didn't change,
+      // so there's no fact to record).
+      const added = canvas.addEdge(canon.edge_id, canon.source, canon.target);
+      if (!added) return null;
+      await emitter.emit('node_studio.edge_added', {
+        edge_id: canon.edge_id,
+        source: canon.source,
+        target: canon.target,
+      });
+      return canon.edge_id;
+    },
+    [emitter, canvas],
+  );
+
   return {
     addNode,
     removeNode,
     removeSelectedNodes,
     editNodeField,
     handleSelectionChange,
+    handleConnect,
   };
 }
