@@ -10,7 +10,7 @@
  * commit discipline (AC-S0-03..07 are one handler each).
  */
 
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import type { CanvasActions, CanvasState } from '../canvas/viewport';
 import { nextGridPosition } from '../canvas/layout';
 import { DEFAULT_NODE_TYPE } from '../nodes/node-registry';
@@ -29,6 +29,12 @@ export interface NodeStudioBindings {
    * a node_studio.node_edited event was emitted (no-op if old === new).
    */
   editNodeField(node_id: string, field: string, newValue: unknown): Promise<boolean>;
+  /**
+   * AC-S0-06 — debounced selection report. Pass to <ReactFlow onSelectionChange>'s
+   * upward callback; coalesces drag-select chatter into one node_selected
+   * event with the latest set.
+   */
+  handleSelectionChange(node_ids: string[]): void;
 }
 
 export function useNodeStudioBindings(
@@ -109,5 +115,34 @@ export function useNodeStudioBindings(
     [emitter, canvas],
   );
 
-  return { addNode, removeNode, removeSelectedNodes, editNodeField };
+  // Debounce selection (100ms) — drag-select fires onSelectionChange
+  // many times in quick succession; one node_selected event per intent
+  // is the right granularity for downstream deictic resolution in Stage 1.
+  const selectionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastEmittedSelection = useRef<string>('');
+  const handleSelectionChange = useCallback(
+    (node_ids: string[]) => {
+      canvas.setSelection(node_ids);
+      if (selectionTimer.current) clearTimeout(selectionTimer.current);
+      selectionTimer.current = setTimeout(() => {
+        selectionTimer.current = null;
+        if (node_ids.length === 0) return;
+        // Stable order so identical-but-shuffled selections don't re-emit.
+        const sorted = [...node_ids].sort();
+        const fingerprint = sorted.join('|');
+        if (fingerprint === lastEmittedSelection.current) return;
+        lastEmittedSelection.current = fingerprint;
+        void emitter.emit('node_studio.node_selected', { node_ids: sorted });
+      }, 100);
+    },
+    [emitter, canvas],
+  );
+
+  return {
+    addNode,
+    removeNode,
+    removeSelectedNodes,
+    editNodeField,
+    handleSelectionChange,
+  };
 }
