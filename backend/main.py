@@ -2944,6 +2944,19 @@ class AtlasErrorRequest(BaseModel):
     stack_trace: str = ""
 
 
+class AtlasContextCreateRequest(BaseModel):
+    name: str
+    session_id: str
+    metadata: Optional[Dict[str, Any]] = None
+
+
+class AtlasContextMessageRequest(BaseModel):
+    role: str  # 'user' | 'assistant' | 'system'
+    content: str
+    model_id: str = ""
+    metadata: Optional[Dict[str, Any]] = None
+
+
 @app.get("/api/studios")
 async def hub_list_studios(agent_id: str = Depends(verify_agent_key)):
     """List studios discovered under modules/*/ (Hub build prompt §5.2).
@@ -3124,6 +3137,92 @@ async def atlas_upsert_studio_state(
         raise HTTPException(status_code=400, detail=str(bad))
     except Exception as e:  # noqa: BLE001
         raise HTTPException(status_code=500, detail=f"upsert_studio_state failed: {e}")
+
+
+@app.post("/api/atlas/contexts")
+async def atlas_create_context(
+    body: AtlasContextCreateRequest,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Create a new context-track. Per completion doc §2.1.B."""
+    try:
+        return sag.create_context(
+            DATABASE_PATH,
+            name=body.name,
+            session_id=body.session_id,
+            metadata=body.metadata,
+        )
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"create_context failed: {e}")
+
+
+@app.get("/api/atlas/contexts")
+async def atlas_list_contexts(
+    session_id: str,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """List context-tracks for a session, newest-updated first."""
+    try:
+        return {"contexts": sag.list_contexts(DATABASE_PATH, session_id=session_id)}
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"list_contexts failed: {e}")
+
+
+@app.post("/api/atlas/contexts/{context_id}/messages")
+async def atlas_append_message(
+    context_id: str,
+    body: AtlasContextMessageRequest,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Append a message to a context-track. 404 if context_id is unknown."""
+    try:
+        return sag.append_message(
+            DATABASE_PATH,
+            context_id=context_id,
+            role=body.role,
+            content=body.content,
+            model_id=body.model_id,
+            metadata=body.metadata,
+        )
+    except ValueError as missing:
+        raise HTTPException(status_code=404, detail=str(missing))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"append_message failed: {e}")
+
+
+@app.get("/api/atlas/contexts/{context_id}/messages")
+async def atlas_read_messages(
+    context_id: str,
+    limit: Optional[int] = None,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Read messages from a context-track in timestamp ASC order."""
+    try:
+        return {
+            "context_id": context_id,
+            "messages": sag.read_messages(
+                DATABASE_PATH, context_id=context_id, limit=limit
+            ),
+        }
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"read_messages failed: {e}")
+
+
+@app.delete("/api/atlas/contexts/{context_id}")
+async def atlas_delete_context(
+    context_id: str,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Delete a context-track and all its messages (FK CASCADE).
+
+    404 if context_id is unknown. Returns the count of messages dropped.
+    """
+    try:
+        return sag.delete_context(DATABASE_PATH, context_id=context_id)
+    except ValueError as missing:
+        raise HTTPException(status_code=404, detail=str(missing))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"delete_context failed: {e}")
 
 
 @app.get("/api/atlas/snapshot")

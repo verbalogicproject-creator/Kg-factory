@@ -1390,6 +1390,177 @@ def get_atlas_snapshot(
     return snapshot
 
 
+# ---------------------------------------------------------------------------
+# Atlas context-tracks (§2.1.B of triple-module-plan-completion).
+# Each context is a named conversation track in the Hub's FL-Studio-mixer
+# chat model. Tracks store their messages durably; the chat-as-event-log
+# surface continues to work in parallel via meta.* SAG events.
+# ---------------------------------------------------------------------------
+
+
+def create_context(
+    db_path: str,
+    *,
+    name: str,
+    session_id: str,
+    metadata: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Create a new context-track. Returns the new id + metadata."""
+    context_id = str(uuid.uuid4())
+    now = time.time()
+    conn = sqlite3.connect(db_path)
+    try:
+        conn.execute(
+            "INSERT INTO sag_contexts (id, name, session_id, metadata, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (context_id, name, session_id, json.dumps(metadata or {}), now, now),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return {
+        "id": context_id,
+        "name": name,
+        "session_id": session_id,
+        "metadata": metadata or {},
+        "created_at": now,
+        "updated_at": now,
+    }
+
+
+def list_contexts(db_path: str, *, session_id: str) -> List[Dict[str, Any]]:
+    """List context-tracks for a session, most-recently-updated first."""
+    conn = sqlite3.connect(db_path)
+    try:
+        rows = conn.execute(
+            "SELECT id, name, session_id, metadata, created_at, updated_at "
+            "FROM sag_contexts WHERE session_id = ? ORDER BY updated_at DESC",
+            (session_id,),
+        ).fetchall()
+    finally:
+        conn.close()
+    return [
+        {
+            "id": r[0],
+            "name": r[1],
+            "session_id": r[2],
+            "metadata": json.loads(r[3]) if r[3] else {},
+            "created_at": r[4],
+            "updated_at": r[5],
+        }
+        for r in rows
+    ]
+
+
+def append_message(
+    db_path: str,
+    *,
+    context_id: str,
+    role: str,
+    content: str,
+    model_id: str = "",
+    metadata: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Append one message to a context-track. Bumps the context's updated_at.
+
+    Validates context_id exists (404-style — ValueError surfaced as HTTP 404
+    by the caller). Returns the inserted message row.
+    """
+    now = time.time()
+    conn = sqlite3.connect(db_path)
+    try:
+        if conn.execute(
+            "SELECT 1 FROM sag_contexts WHERE id = ?", (context_id,)
+        ).fetchone() is None:
+            raise ValueError(f"context {context_id!r} not found")
+        cur = conn.execute(
+            "INSERT INTO sag_context_messages "
+            "(context_id, role, content, model_id, timestamp, metadata) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (context_id, role, content, model_id, now, json.dumps(metadata or {})),
+        )
+        msg_id = cur.lastrowid
+        conn.execute(
+            "UPDATE sag_contexts SET updated_at = ? WHERE id = ?", (now, context_id)
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return {
+        "id": msg_id,
+        "context_id": context_id,
+        "role": role,
+        "content": content,
+        "model_id": model_id,
+        "timestamp": now,
+        "metadata": metadata or {},
+    }
+
+
+def read_messages(
+    db_path: str,
+    *,
+    context_id: str,
+    limit: Optional[int] = None,
+) -> List[Dict[str, Any]]:
+    """Read messages from a context-track in timestamp ASC order.
+
+    No 404 on unknown context_id — an empty list is a valid answer (the
+    caller decided to read whatever is there). Callers needing existence
+    semantics should hit list_contexts first.
+    """
+    sql = (
+        "SELECT id, context_id, role, content, model_id, timestamp, metadata "
+        "FROM sag_context_messages WHERE context_id = ? ORDER BY timestamp ASC"
+    )
+    params: List[Any] = [context_id]
+    if limit:
+        sql += " LIMIT ?"
+        params.append(limit)
+    conn = sqlite3.connect(db_path)
+    try:
+        rows = conn.execute(sql, params).fetchall()
+    finally:
+        conn.close()
+    return [
+        {
+            "id": r[0],
+            "context_id": r[1],
+            "role": r[2],
+            "content": r[3],
+            "model_id": r[4],
+            "timestamp": r[5],
+            "metadata": json.loads(r[6]) if r[6] else {},
+        }
+        for r in rows
+    ]
+
+
+def delete_context(db_path: str, *, context_id: str) -> Dict[str, Any]:
+    """Delete a context-track and all its messages.
+
+    Enables PRAGMA foreign_keys=ON on this connection so the schema's
+    ON DELETE CASCADE on sag_context_messages.context_id fires. Returns
+    a small dict naming how many messages were dropped (audit-friendly).
+    """
+    conn = sqlite3.connect(db_path)
+    try:
+        conn.execute("PRAGMA foreign_keys = ON")
+        if conn.execute(
+            "SELECT 1 FROM sag_contexts WHERE id = ?", (context_id,)
+        ).fetchone() is None:
+            raise ValueError(f"context {context_id!r} not found")
+        n_messages = conn.execute(
+            "SELECT COUNT(*) FROM sag_context_messages WHERE context_id = ?",
+            (context_id,),
+        ).fetchone()[0]
+        conn.execute("DELETE FROM sag_contexts WHERE id = ?", (context_id,))
+        conn.commit()
+    finally:
+        conn.close()
+    return {"deleted": context_id, "messages_dropped": n_messages}
+
+
 def record_error(
     db_path: str,
     *,
