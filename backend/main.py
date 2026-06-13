@@ -3126,6 +3126,31 @@ async def atlas_upsert_studio_state(
         raise HTTPException(status_code=500, detail=f"upsert_studio_state failed: {e}")
 
 
+@app.get("/api/atlas/snapshot")
+async def atlas_get_snapshot(
+    session_id: str,
+    limit_events: int = 30,
+    limit_errors: int = 10,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Return Atlas's self-knowledge snapshot for one session.
+
+    Shape: { timestamp, session_id, studios: {<id>: {state_data, updated_at}},
+    recent_events: [...], unresolved_errors: [...], stats }. Cached per-process
+    with a 1-second TTL (R12 mitigation). See completion doc §2.1.A and
+    AC-S0-14.
+    """
+    try:
+        return sag.get_atlas_snapshot(
+            DATABASE_PATH,
+            session_id=session_id,
+            limit_events=limit_events,
+            limit_errors=limit_errors,
+        )
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"get_atlas_snapshot failed: {e}")
+
+
 @app.post("/api/atlas/errors")
 async def atlas_record_error(
     body: AtlasErrorRequest,

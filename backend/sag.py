@@ -1295,6 +1295,101 @@ def register_studio(
 # ---------------------------------------------------------------------------
 
 
+# Per-process snapshot cache. 1-second TTL keyed by (db, session, limits)
+# mitigates R12 (snapshot endpoint becoming a hot path under Aria + Hub +
+# Claude all polling). Replaced by a proper cache once dogfood shows pressure.
+_atlas_snapshot_cache: Dict[Tuple[Any, ...], Tuple[float, Dict[str, Any]]] = {}
+
+
+def get_atlas_snapshot(
+    db_path: str,
+    *,
+    session_id: str,
+    limit_events: int = 30,
+    limit_errors: int = 10,
+) -> Dict[str, Any]:
+    """Return the Atlas awareness snapshot for one session.
+
+    Mirrors awareness.py:get_full_snapshot() shape: studios dict, recent
+    events, unresolved errors, stats. The 1-second cache means N pollers
+    on the same session share one DB read per second. See completion doc
+    §2.1.A.
+    """
+    cache_key = (db_path, session_id, limit_events, limit_errors)
+    now_s = int(time.monotonic())
+    cached = _atlas_snapshot_cache.get(cache_key)
+    if cached and cached[0] == now_s:
+        return cached[1]
+
+    conn = sqlite3.connect(db_path)
+    try:
+        studios: Dict[str, Dict[str, Any]] = {}
+        for sid, state_json, updated_at in conn.execute(
+            "SELECT studio_id, state_data, updated_at FROM sag_studio_states "
+            "WHERE session_id = ?",
+            (session_id,),
+        ).fetchall():
+            try:
+                state_data = json.loads(state_json) if state_json else {}
+            except json.JSONDecodeError:
+                state_data = {"_raw": state_json}
+            studios[sid] = {"state_data": state_data, "updated_at": updated_at}
+
+        unresolved_errors = [
+            {
+                "id": r[0],
+                "error_type": r[1],
+                "message": r[2],
+                "studio_id": r[3],
+                "occurrences": r[4],
+                "first_seen": r[5],
+                "last_seen": r[6],
+            }
+            for r in conn.execute(
+                "SELECT id, error_type, message, studio_id, occurrences, "
+                "first_seen, last_seen FROM sag_errors_dedup "
+                "WHERE resolved = 0 ORDER BY last_seen DESC LIMIT ?",
+                (limit_errors,),
+            ).fetchall()
+        ]
+
+        n_studios_in_session = conn.execute(
+            "SELECT COUNT(*) FROM sag_studio_states WHERE session_id = ?",
+            (session_id,),
+        ).fetchone()[0]
+        n_events_in_session = conn.execute(
+            "SELECT COUNT(*) FROM collaboration_events WHERE session_id = ?",
+            (session_id,),
+        ).fetchone()[0]
+        n_unresolved = conn.execute(
+            "SELECT COUNT(*) FROM sag_errors_dedup WHERE resolved = 0"
+        ).fetchone()[0]
+    finally:
+        conn.close()
+
+    try:
+        recent_events = query_events(
+            db_path, scope={"session": session_id}, limit=limit_events
+        )
+    except ValueError:
+        recent_events = []
+
+    snapshot = {
+        "timestamp": time.time(),
+        "session_id": session_id,
+        "studios": studios,
+        "recent_events": recent_events,
+        "unresolved_errors": unresolved_errors,
+        "stats": {
+            "studios_in_session": n_studios_in_session,
+            "events_in_session": n_events_in_session,
+            "unresolved_errors": n_unresolved,
+        },
+    }
+    _atlas_snapshot_cache[cache_key] = (now_s, snapshot)
+    return snapshot
+
+
 def record_error(
     db_path: str,
     *,
