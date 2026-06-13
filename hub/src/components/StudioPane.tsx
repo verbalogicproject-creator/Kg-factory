@@ -1,6 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { getStudioManifest } from '../api/studios';
 import { issueOperation } from '../api/sag';
+import { NodeStudio, STUDIO_ID as NODE_STUDIO_ID } from '@modules/node-studio';
+import { createNodeStudioClient } from '../lib/node-studio-client';
 import type { StudioManifest } from '../types/nof';
 import { Code, Terminal, Play, AlertCircle, CheckCircle, HelpCircle } from 'lucide-react';
 
@@ -13,8 +15,24 @@ interface StudioPaneProps {
 export const StudioPane: React.FC<StudioPaneProps> = ({
   studioId,
   sessionId,
-  onOperationSuccess,
+  onOperationSuccess: _onOperationSuccess,
 }) => {
+  // Atlas v2 Stage 0 (D3) — node-studio gets its own renderer instead of
+  // the manifest viewer + sandbox UI. The studio mounts its own canvas,
+  // bootstraps the catalog + sag_studios row, and emits node_studio.*
+  // events via the SagClient adapter.
+  const nodeStudioClient = useMemo(
+    () => (studioId === NODE_STUDIO_ID ? createNodeStudioClient(sessionId) : null),
+    [studioId, sessionId],
+  );
+  if (studioId === NODE_STUDIO_ID && nodeStudioClient) {
+    return (
+      <div className="studio-pane-content" style={{ height: '100%', position: 'relative' }}>
+        <NodeStudio client={nodeStudioClient} session_id={sessionId} />
+      </div>
+    );
+  }
+
   const [manifest, setManifest] = useState<StudioManifest | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -115,7 +133,7 @@ export const StudioPane: React.FC<StudioPaneProps> = ({
         event: res.event,
       });
 
-      onOperationSuccess();
+      _onOperationSuccess();
     } catch (err: any) {
       setSandboxResult({
         success: false,
