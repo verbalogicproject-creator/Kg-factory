@@ -24,6 +24,11 @@ export interface NodeStudioBindings {
   removeNode(node_id: string): Promise<boolean>;
   /** AC-S0-04 — remove the currently selected nodes (post-confirm). */
   removeSelectedNodes(): Promise<number>;
+  /**
+   * AC-S0-05 — edit a node field. Returns true if the value changed and
+   * a node_studio.node_edited event was emitted (no-op if old === new).
+   */
+  editNodeField(node_id: string, field: string, newValue: unknown): Promise<boolean>;
 }
 
 export function useNodeStudioBindings(
@@ -82,5 +87,27 @@ export function useNodeStudioBindings(
     return selected.length;
   }, [emitter, canvas]);
 
-  return { addNode, removeNode, removeSelectedNodes };
+  const editNodeField = useCallback(
+    async (
+      node_id: string,
+      field: string,
+      newValue: unknown,
+    ): Promise<boolean> => {
+      const diff = canvas.editNodeField(node_id, field, newValue);
+      if (!diff) return false;
+      // No-op if the value didn't actually change — keeps the event log
+      // clean (no node_edited spam from blur events where draft === current).
+      if (diff.oldValue === diff.newValue) return false;
+      await emitter.emit('node_studio.node_edited', {
+        node_id,
+        field,
+        old_value: diff.oldValue,
+        new_value: diff.newValue,
+      });
+      return true;
+    },
+    [emitter, canvas],
+  );
+
+  return { addNode, removeNode, removeSelectedNodes, editNodeField };
 }
