@@ -14,3 +14,7 @@ export {
   STUDIO_DISPLAY_NAME,
 } from './manifest';
 export type { NodeStudioKind } from './manifest';
+export { bootstrap } from './bootstrap';
+export type { BootstrapSummary } from './bootstrap';
+export type { SagClient, SagEmitOptions, SagEmittedEvent } from './sag-adapter';
+export { StudioEmitter, makeDebouncedStatePusher } from './sag-adapter';
