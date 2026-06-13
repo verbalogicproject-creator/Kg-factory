@@ -14,11 +14,16 @@ import { useCallback } from 'react';
 import type { CanvasActions, CanvasState } from '../canvas/viewport';
 import { nextGridPosition } from '../canvas/layout';
 import { DEFAULT_NODE_TYPE } from '../nodes/node-registry';
+import { confirmDeletion } from '../nodes/node-deletion';
 import type { StudioEmitter } from '../sag-adapter';
 
 export interface NodeStudioBindings {
   /** AC-S0-03 — add a node and emit node_studio.node_added. */
   addNode(label: string, node_type?: string): Promise<string>;
+  /** AC-S0-04 — remove one node (post-confirm) and emit node_studio.node_removed. */
+  removeNode(node_id: string): Promise<boolean>;
+  /** AC-S0-04 — remove the currently selected nodes (post-confirm). */
+  removeSelectedNodes(): Promise<number>;
 }
 
 export function useNodeStudioBindings(
@@ -43,5 +48,39 @@ export function useNodeStudioBindings(
     [emitter, canvas],
   );
 
-  return { addNode };
+  const removeNode = useCallback(
+    async (node_id: string): Promise<boolean> => {
+      const node = canvas.nodes.find((n) => n.id === node_id);
+      if (!node) return false;
+      if (!confirmDeletion([(node.data as { label?: string }).label ?? ''])) {
+        return false;
+      }
+      canvas.removeNode(node_id);
+      await emitter.emit('node_studio.node_removed', { node_id });
+      return true;
+    },
+    [emitter, canvas],
+  );
+
+  const removeSelectedNodes = useCallback(async (): Promise<number> => {
+    if (canvas.selectedNodeIds.length === 0) return 0;
+    const selected = canvas.nodes.filter((n) =>
+      canvas.selectedNodeIds.includes(n.id),
+    );
+    if (selected.length === 0) return 0;
+    const labels = selected.map(
+      (n) => (n.data as { label?: string }).label ?? '',
+    );
+    if (!confirmDeletion(labels)) return 0;
+    // Mutate viewport then emit per-node so each removal is its own fact.
+    for (const n of selected) {
+      canvas.removeNode(n.id);
+      // Sequential await keeps the events in user-intent order.
+      // eslint-disable-next-line no-await-in-loop
+      await emitter.emit('node_studio.node_removed', { node_id: n.id });
+    }
+    return selected.length;
+  }, [emitter, canvas]);
+
+  return { addNode, removeNode, removeSelectedNodes };
 }
