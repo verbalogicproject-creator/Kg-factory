@@ -1,0 +1,7 @@
+{
+  "extends": "../../../hub/tsconfig.app.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "../node_modules/.tmp/node-studio.tsbuildinfo"
+  },
+  "include": ["."]
+}
