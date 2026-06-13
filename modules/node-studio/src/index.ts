@@ -18,3 +18,5 @@ export { bootstrap } from './bootstrap';
 export type { BootstrapSummary } from './bootstrap';
 export type { SagClient, SagEmitOptions, SagEmittedEvent } from './sag-adapter';
 export { StudioEmitter, makeDebouncedStatePusher } from './sag-adapter';
+export { NodeStudio } from './studio';
+export type { NodeStudioProps } from './studio';
