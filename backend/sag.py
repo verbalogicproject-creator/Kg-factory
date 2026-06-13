@@ -623,6 +623,38 @@ def operation_call(
     studio_id = target.get("studio")
     if not studio_id:
         raise ValueError("studio operation call requires target.studio")
+
+    # v1.2 gap close (poc-seam-d/REVIEW.md §1.5): validate that the target
+    # studio_id is actually registered in sag_studios. Without this, a typo
+    # in target.studio silently creates a new namespace's events; voice
+    # transcripts in Stage 1 would otherwise spawn ghost studios on misheard
+    # words. Rejection emits sag.target_not_found and raises CallRejected so
+    # the FastAPI layer returns HTTP 400 with a clear message.
+    _check_conn = sqlite3.connect(db_path)
+    try:
+        _studio_row = _check_conn.execute(
+            "SELECT namespace FROM sag_studios WHERE studio_id = ? AND active = 1",
+            (studio_id,),
+        ).fetchone()
+    finally:
+        _check_conn.close()
+    if _studio_row is None:
+        _record_rejection(
+            db_path,
+            rejection_kind="sag.target_not_found",
+            trace_id=trace_id,
+            session_id=session_id,
+            caller_id=caller_id,
+            payload={
+                "target": json.dumps(target),
+                "reason": "studio_id not registered in sag_studios",
+            },
+        )
+        raise CallRejected(
+            f"studio_id {studio_id!r} not registered in sag_studios; "
+            "call register_studio first"
+        )
+
     kind = f"{studio_id}.{input_name}"
 
     # If the caller didn't generate a trace_id, generate one here so the
