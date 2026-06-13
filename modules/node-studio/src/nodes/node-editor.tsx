@@ -18,7 +18,7 @@ export interface NodeEditorProps {
     node_id: string,
     field: string,
     newValue: unknown,
-  ) => Promise<void>;
+  ) => Promise<unknown>;
 }
 
 export function NodeEditor({ selectedNode, onCommitField }: NodeEditorProps) {

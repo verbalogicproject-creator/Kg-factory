@@ -6,8 +6,19 @@
 
 import type { SagClient, SagEmitOptions, SagEmittedEvent } from './types';
 
+// Class declared with conventional fields (no parameter properties) so
+// `erasableSyntaxOnly` (hub's tsconfig) is happy. The constructor
+// argument is unused for `session_id` at this layer — the field is held
+// in case future Hub-side interceptors need it, and to keep the call
+// shape `new StudioEmitter(client, session_id)` symmetric.
 export class StudioEmitter {
-  constructor(private client: SagClient, private session_id: string) {}
+  private client: SagClient;
+  private session_id: string;
+
+  constructor(client: SagClient, session_id: string) {
+    this.client = client;
+    this.session_id = session_id;
+  }
 
   /** Emit a node-studio-owned kind (kind MUST be in the SAG catalog). */
   async emit(
@@ -17,5 +28,9 @@ export class StudioEmitter {
   ): Promise<SagEmittedEvent> {
     const result = await this.client.emit(kind, payload, opts);
     return result.event;
+  }
+
+  getSessionId(): string {
+    return this.session_id;
   }
 }

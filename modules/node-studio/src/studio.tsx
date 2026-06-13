@@ -14,9 +14,12 @@
 import {
   applyEdgeChanges,
   applyNodeChanges,
+  type Edge,
   type EdgeChange,
+  type Node,
   type NodeChange,
 } from '@xyflow/react';
+import type { CanvasNodeData } from './canvas/viewport';
 import {
   useCallback,
   useEffect,
@@ -26,6 +29,8 @@ import {
 } from 'react';
 import { Canvas } from './canvas/Canvas';
 import { useCanvasState } from './canvas/viewport';
+// CanvasNodeData re-imported above; this comment kept as a marker if the
+// type ever moves under hooks/.
 import { AddNodeDialog } from './nodes/add-node-dialog';
 import { NodeEditor } from './nodes/node-editor';
 import { useNodeStudioBindings } from './hooks/use-node-studio-bindings';
@@ -160,15 +165,23 @@ export function NodeStudio({ client, session_id }: NodeStudioProps) {
   }, [canvas.nodes, canvas.edges, canvas.selectedNodeIds, statePusher]);
 
   // ─── React Flow change handlers (let the library mutate, we observe) ─
+  // applyNodeChanges is typed against the generic NodeBase; cast back to
+  // Node<CanvasNodeData> because the data field is invariantly that shape
+  // (xyflow widens for the helper return but our state is narrower).
   const onNodesChange = useCallback(
     (changes: NodeChange[]) => {
-      canvas.setNodes((current) => applyNodeChanges(changes, current));
+      canvas.setNodes(
+        (current) =>
+          applyNodeChanges(changes, current) as Node<CanvasNodeData>[],
+      );
     },
     [canvas],
   );
   const onEdgesChange = useCallback(
     (changes: EdgeChange[]) => {
-      canvas.setEdges((current) => applyEdgeChanges(changes, current));
+      canvas.setEdges(
+        (current) => applyEdgeChanges(changes, current) as Edge[],
+      );
     },
     [canvas],
   );
