@@ -21,11 +21,15 @@ export const StudioPane: React.FC<StudioPaneProps> = ({
   // the manifest viewer + sandbox UI. The studio mounts its own canvas,
   // bootstraps the catalog + sag_studios row, and emits node_studio.*
   // events via the SagClient adapter.
+  // The discovered directory name is 'node-studio' (hyphenated, filesystem-
+  // friendly) but the SAG namespace is 'node_studio' (underscore required
+  // by SAG kind regex [a-z][a-z0-9_]*). Accept both as the studio identity.
+  const isNodeStudio = studioId === NODE_STUDIO_ID || studioId === 'node-studio';
   const nodeStudioClient = useMemo(
-    () => (studioId === NODE_STUDIO_ID ? createNodeStudioClient(sessionId) : null),
-    [studioId, sessionId],
+    () => (isNodeStudio ? createNodeStudioClient(sessionId) : null),
+    [isNodeStudio, sessionId],
   );
-  if (studioId === NODE_STUDIO_ID && nodeStudioClient) {
+  if (isNodeStudio && nodeStudioClient) {
     return (
       <div className="studio-pane-content" style={{ height: '100%', position: 'relative' }}>
         <NodeStudio client={nodeStudioClient} session_id={sessionId} />
