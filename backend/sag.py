@@ -21,6 +21,7 @@ v1 simplifications:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -195,6 +196,12 @@ def ensure_sag_schema(db_path: str) -> None:
             ("intent_user", "TEXT"),
             ("intent_ai", "TEXT"),
             ("caller_id", "TEXT"),
+            # Atlas v2 / v3-horizon §7.1 fold-in: source class tags the origin
+            # of an event so future episode-layer derivations can partition by
+            # how the event entered the system; content_checksum lets v3 dedup
+            # detect identical (kind, payload) pairs without re-reading the row.
+            ("source_class", "TEXT NOT NULL DEFAULT 'studio_event'"),
+            ("content_checksum", "TEXT NOT NULL DEFAULT ''"),
         ]
         for name, sqltype in new_columns:
             if not _column_exists(cursor, "collaboration_events", name):
@@ -245,6 +252,30 @@ def ensure_sag_schema(db_path: str) -> None:
                 active INTEGER NOT NULL DEFAULT 1
             )
             """
+        )
+
+        # Atlas v3-horizon §7.1 fold-in: schema-version registry per component
+        # so future migrations can detect whether their migration has run.
+        # `component` is a free-form key (e.g. 'sag_atlas_v0', 'atlas_memory_v1');
+        # `version` increments per migration in that component's lineage.
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS sag_schema_versions (
+                component TEXT PRIMARY KEY,
+                version INTEGER NOT NULL,
+                updated_at REAL NOT NULL
+            )
+            """
+        )
+        cursor.execute(
+            """
+            INSERT INTO sag_schema_versions (component, version, updated_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT(component) DO UPDATE SET
+                version = excluded.version,
+                updated_at = excluded.updated_at
+            """,
+            ("sag_atlas_v0", 1, time.time()),
         )
 
         conn.commit()
@@ -303,6 +334,7 @@ def record_event(
     trace_id: Optional[str] = None,
     schema_version: str = "1.0",
     owner_namespace: Optional[str] = None,
+    source_class: str = "studio_event",
 ) -> Dict[str, Any]:
     """Record a SAG event per §2.
 
@@ -313,6 +345,10 @@ def record_event(
     If owner_namespace is supplied, the kind's namespace must equal it
     (studios cannot emit under other studios' namespaces, §3.2). If None,
     SAG itself is emitting (used for meta.*, sag.*, and the Hub-level paths).
+
+    source_class is the v3-horizon §7.1 fold-in: tags the origin class so
+    later episode-layer derivations can partition by how the event entered
+    the system (default 'studio_event' covers all current emit paths).
     """
     _validate_kind_for_emit(kind, owner_namespace)
     namespace, _ = _split_kind(kind)
@@ -323,6 +359,14 @@ def record_event(
     payload_json = json.dumps(payload or {})
     intent_user_json = json.dumps(intent_user) if intent_user else None
     intent_ai_json = json.dumps(intent_ai) if intent_ai else None
+    # Canonical JSON of (kind, payload) — sort_keys + no whitespace makes the
+    # checksum reproducible across processes regardless of dict insertion order.
+    canonical = json.dumps(
+        {"kind": kind, "payload": payload or {}},
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    content_checksum = hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:32]
 
     conn = sqlite3.connect(db_path)
     cursor = conn.cursor()
@@ -336,8 +380,8 @@ def record_event(
             INSERT INTO collaboration_events
             (event_id, event_type, sequence, schema_version, session_id, timestamp,
              active_profile, payload, trace_id, studio, source_node, target_node,
-             intent_user, intent_ai, caller_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             intent_user, intent_ai, caller_id, source_class, content_checksum)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 event_id,
@@ -355,6 +399,8 @@ def record_event(
                 intent_user_json,
                 intent_ai_json,
                 caller_id,
+                source_class,
+                content_checksum,
             ),
         )
         conn.commit()
@@ -376,6 +422,8 @@ def record_event(
         "intent_ai": intent_ai,
         "caller_id": caller_id,
         "sequence": sequence,
+        "source_class": source_class,
+        "content_checksum": content_checksum,
     }
 
 
