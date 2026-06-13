@@ -2936,6 +2936,14 @@ class AtlasStudioStateRequest(BaseModel):
     state_data: Dict[str, Any] = {}
 
 
+class AtlasErrorRequest(BaseModel):
+    error_type: str
+    message: str
+    studio_id: str = ""
+    session_id: str = ""
+    stack_trace: str = ""
+
+
 @app.get("/api/studios")
 async def hub_list_studios(agent_id: str = Depends(verify_agent_key)):
     """List studios discovered under modules/*/ (Hub build prompt §5.2).
@@ -3116,6 +3124,30 @@ async def atlas_upsert_studio_state(
         raise HTTPException(status_code=400, detail=str(bad))
     except Exception as e:  # noqa: BLE001
         raise HTTPException(status_code=500, detail=f"upsert_studio_state failed: {e}")
+
+
+@app.post("/api/atlas/errors")
+async def atlas_record_error(
+    body: AtlasErrorRequest,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Record an error with dedup on (error_type, message, studio_id).
+
+    Same error_type + message + studio_id (when unresolved) increments
+    `occurrences` instead of inserting a new row — keeps the error board
+    quiet under runaway loops. Per completion doc §2.1.A.
+    """
+    try:
+        return sag.record_error(
+            DATABASE_PATH,
+            error_type=body.error_type,
+            message=body.message,
+            studio_id=body.studio_id,
+            session_id=body.session_id,
+            stack_trace=body.stack_trace,
+        )
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"record_error failed: {e}")
 
 
 @app.post("/api/sag/register_studio")

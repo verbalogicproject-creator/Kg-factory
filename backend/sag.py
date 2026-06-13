@@ -1295,6 +1295,70 @@ def register_studio(
 # ---------------------------------------------------------------------------
 
 
+def record_error(
+    db_path: str,
+    *,
+    error_type: str,
+    message: str,
+    studio_id: str = "",
+    session_id: str = "",
+    stack_trace: str = "",
+) -> Dict[str, Any]:
+    """Record an error with deduplication on (error_type, message, studio_id).
+
+    SQLite has no portable INSERT ... ON CONFLICT for partial uniqueness
+    without a UNIQUE constraint we deliberately omitted (the (error_type,
+    message, studio_id, resolved=0) natural key is index-supported but not
+    unique-enforced — duplicate rows would be a bug we want to *see* if it
+    happens, not silently merge). Hence select-then-update-or-insert.
+
+    Repeat errors increment `occurrences` + bump `last_seen`. The first
+    row's `stack_trace`, `session_id`, and `first_seen` are preserved — the
+    diagnostic record is the *first* occurrence's context, not the latest.
+    """
+    now = time.time()
+    conn = sqlite3.connect(db_path)
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT id, occurrences FROM sag_errors_dedup "
+            "WHERE error_type=? AND message=? AND studio_id=? AND resolved=0",
+            (error_type, message, studio_id),
+        )
+        row = cur.fetchone()
+        if row:
+            err_id, occ = row
+            cur.execute(
+                "UPDATE sag_errors_dedup SET occurrences=?, last_seen=? WHERE id=?",
+                (occ + 1, now, err_id),
+            )
+            result = {
+                "id": err_id,
+                "deduped": True,
+                "occurrences": occ + 1,
+                "last_seen": now,
+            }
+        else:
+            cur.execute(
+                "INSERT INTO sag_errors_dedup "
+                "(error_type, message, studio_id, session_id, stack_trace, "
+                " occurrences, first_seen, last_seen, resolved) "
+                "VALUES (?, ?, ?, ?, ?, 1, ?, ?, 0)",
+                (error_type, message, studio_id, session_id, stack_trace, now, now),
+            )
+            result = {
+                "id": cur.lastrowid,
+                "deduped": False,
+                "occurrences": 1,
+                "first_seen": now,
+                "last_seen": now,
+            }
+        conn.commit()
+        return result
+    finally:
+        conn.close()
+
+
 def upsert_studio_state(
     db_path: str,
     *,
