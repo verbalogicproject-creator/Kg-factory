@@ -278,6 +278,100 @@ def ensure_sag_schema(db_path: str) -> None:
             ("sag_atlas_v0", 1, time.time()),
         )
 
+        # Atlas v2 awareness tables (triple-module-plan-completion §2.1.A) —
+        # studio-state snapshots and deduped error log. Mirrors the patterns
+        # in /storage/emulated/0/Download/claude-projects/AI-LAB/ailab/core/awareness.py.
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS sag_studio_states (
+                studio_id    TEXT    NOT NULL,
+                session_id   TEXT    NOT NULL,
+                state_data   TEXT    NOT NULL DEFAULT '{}',
+                updated_at   REAL    NOT NULL,
+                PRIMARY KEY (studio_id, session_id)
+            )
+            """
+        )
+        cursor.execute(
+            "CREATE INDEX IF NOT EXISTS idx_studio_states_updated "
+            "ON sag_studio_states(updated_at DESC)"
+        )
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS sag_errors_dedup (
+                id            INTEGER PRIMARY KEY AUTOINCREMENT,
+                error_type    TEXT    NOT NULL,
+                message       TEXT    NOT NULL,
+                studio_id     TEXT    NOT NULL DEFAULT '',
+                session_id    TEXT    NOT NULL DEFAULT '',
+                stack_trace   TEXT    NOT NULL DEFAULT '',
+                occurrences   INTEGER NOT NULL DEFAULT 1,
+                first_seen    REAL    NOT NULL,
+                last_seen     REAL    NOT NULL,
+                resolved      INTEGER NOT NULL DEFAULT 0
+            )
+            """
+        )
+        cursor.execute(
+            "CREATE INDEX IF NOT EXISTS idx_errors_dedup_unresolved "
+            "ON sag_errors_dedup(resolved, last_seen DESC)"
+        )
+        cursor.execute(
+            "CREATE INDEX IF NOT EXISTS idx_errors_dedup_match "
+            "ON sag_errors_dedup(error_type, message, studio_id)"
+        )
+
+        # Atlas v2 context-tracks (triple-module-plan-completion §2.1.B) —
+        # named conversation tracks for the Hub's FL-Studio-mixer chat model.
+        # Each track is one context; each model is a mixer channel. Tracks
+        # store their messages durably (the chat-as-event-log surface
+        # continues to work in parallel via meta.* SAG events).
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS sag_contexts (
+                id           TEXT    PRIMARY KEY,
+                name         TEXT    NOT NULL,
+                session_id   TEXT    NOT NULL,
+                metadata     TEXT    NOT NULL DEFAULT '{}',
+                created_at   REAL    NOT NULL,
+                updated_at   REAL    NOT NULL
+            )
+            """
+        )
+        cursor.execute(
+            "CREATE INDEX IF NOT EXISTS idx_contexts_session "
+            "ON sag_contexts(session_id, updated_at DESC)"
+        )
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS sag_context_messages (
+                id            INTEGER PRIMARY KEY AUTOINCREMENT,
+                context_id    TEXT    NOT NULL REFERENCES sag_contexts(id) ON DELETE CASCADE,
+                role          TEXT    NOT NULL,
+                content       TEXT    NOT NULL,
+                model_id      TEXT    NOT NULL DEFAULT '',
+                timestamp     REAL    NOT NULL,
+                metadata      TEXT    NOT NULL DEFAULT '{}'
+            )
+            """
+        )
+        cursor.execute(
+            "CREATE INDEX IF NOT EXISTS idx_context_messages_context "
+            "ON sag_context_messages(context_id, timestamp)"
+        )
+        # Atlas tables migration version. Future schema bumps (e.g. adding
+        # the v3 episodes/entities/facts tables) increment this.
+        cursor.execute(
+            """
+            INSERT INTO sag_schema_versions (component, version, updated_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT(component) DO UPDATE SET
+                version = excluded.version,
+                updated_at = excluded.updated_at
+            """,
+            ("atlas_v2_stage0", 1, time.time()),
+        )
+
         conn.commit()
 
         # Bootstrap the meta.* and sag.* catalog entries owned by SAG itself.
