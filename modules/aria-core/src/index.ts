@@ -144,5 +144,11 @@ export type {
   KGAdapter,
 } from "./state/kgStore"
 
+// DevHub — lifted 2026-06-16 (commit 10 of Stage 1)
+export { RingBufferLogger } from "./devhub/logger"
+export type { LogSourceConfig, GenericLogEntry } from "./devhub/logger"
+export { CommandAuditTrail } from "./devhub/auditTrail"
+export type { AuditRecord } from "./devhub/auditTrail"
+
 // Stage-1 scaffold marker — remove when AriaCore.ts lifts in commit 11.
-export const ARIA_CORE_SCAFFOLD = "stage-1-knowledge-lifted-2026-06-16" as const
+export const ARIA_CORE_SCAFFOLD = "stage-1-devhub-lifted-2026-06-16" as const
