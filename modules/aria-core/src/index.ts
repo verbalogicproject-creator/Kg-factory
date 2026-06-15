@@ -13,6 +13,34 @@ export type {
   ReportPadAdapter,
 } from "./AriaCore"
 
+// SAG adapter — the load-bearing Aria → Atlas addition (commit 12 of Stage 1).
+// SagAwareCommandRouter wraps CommandRouter so every FunctionCall routes
+// through POST /api/sag/operation; StudioStatePusher pushes session-state
+// snapshots to /api/atlas/studio_state; bootstrap registers kinds + studio
+// on first mount.
+export {
+  // types
+  AriaCoreEmitter,
+  SagAwareCommandRouter,
+  StudioStatePusher,
+  bootstrapAriaCore,
+  // manifest
+  STUDIO_ID as ARIA_CORE_STUDIO_ID,
+  STUDIO_NAMESPACE as ARIA_CORE_STUDIO_NAMESPACE,
+  STUDIO_DISPLAY_NAME as ARIA_CORE_STUDIO_DISPLAY_NAME,
+  ARIA_CORE_KINDS,
+  manifest as ariaCoreManifest,
+} from "./sag-adapter"
+export type {
+  SagClient,
+  SagEmitOptions,
+  SagEmittedEvent,
+  SagRouterOptions,
+  StudioStatePusherOptions,
+  BootstrapResult,
+  AriaCoreKind,
+} from "./sag-adapter"
+
 // Types — lifted 2026-06-16 (commit 2 of Stage 1)
 export type {
   AriaProvider,
