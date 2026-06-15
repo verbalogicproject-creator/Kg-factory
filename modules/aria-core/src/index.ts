@@ -92,5 +92,16 @@ export { createBuiltinCommands, BUILTIN_COMMANDS } from "./commands/builtinComma
 export { ContextEngine } from "./context/contextEngine"
 export { PromptBuilder } from "./context/promptBuilder"
 
+// Persona — lifted 2026-06-16 (commit 6 of Stage 1)
+export { personaSchema } from "./persona/personaSchema"
+export { loadPersona, mergePersonaOverrides } from "./persona/personaLoader"
+export { cartridgeSchema } from "./persona/cartridgeSchema"
+export type { AriaPersonaJSON } from "./persona/cartridgeTypes"
+export {
+  validateCartridge,
+  personaFromCartridge,
+  enabledTools,
+} from "./persona/cartridgeLoader"
+
 // Stage-1 scaffold marker — remove when AriaCore.ts lifts in commit 11.
-export const ARIA_CORE_SCAFFOLD = "stage-1-context-lifted-2026-06-16" as const
+export const ARIA_CORE_SCAFFOLD = "stage-1-persona-lifted-2026-06-16" as const
