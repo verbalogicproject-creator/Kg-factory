@@ -121,5 +121,28 @@ export type { PlaybackCallbacks } from "./audio/playbackScheduler"
 export { MicCapture } from "./audio/micCapture"
 export type { AudioChunkHandler } from "./audio/micCapture"
 
+// Knowledge — lifted 2026-06-16 (commit 9 of Stage 1)
+export { defaultRetrievalConfig } from "./knowledge/config"
+export { tokenizeAndFilter } from "./knowledge/tokenizer"
+export { BM25Index } from "./knowledge/bm25"
+export { HashEmbedder } from "./knowledge/hashEmbedder"
+export { GraphScorer } from "./knowledge/graphScorer"
+export { HybridFusion } from "./knowledge/hybridFusion"
+export { QueryIntent, getWeights, INTENT_WEIGHTS } from "./knowledge/weightProfiles"
+export type { WeightProfile } from "./knowledge/weightProfiles"
+export { IntentRouter } from "./knowledge/intentRouter"
+export { QueryCache } from "./knowledge/queryCache"
+export type { CacheMetrics } from "./knowledge/queryCache"
+export { MemoryFusion } from "./knowledge/memoryFusion"
+export { parseMarkdownContent, parseMarkdownSections } from "./knowledge/memoryParser"
+
+// kgStore — deferred from commit 3 until knowledge/ + persona/ landed
+export { KGStore } from "./state/kgStore"
+export type {
+  KGNodeRow,
+  KGEdgeRow,
+  KGAdapter,
+} from "./state/kgStore"
+
 // Stage-1 scaffold marker — remove when AriaCore.ts lifts in commit 11.
-export const ARIA_CORE_SCAFFOLD = "stage-1-audio-lifted-2026-06-16" as const
+export const ARIA_CORE_SCAFFOLD = "stage-1-knowledge-lifted-2026-06-16" as const
