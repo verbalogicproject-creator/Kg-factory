@@ -108,5 +108,18 @@ export { BaseProvider } from "./providers/base"
 export { GeminiLiveProvider } from "./providers/geminiLive"
 export type { GeminiLiveConfig } from "./providers/geminiLive"
 
+// Audio — lifted 2026-06-16 (commit 8 of Stage 1)
+export {
+  floatTo16BitPCM,
+  toBase64,
+  fromBase64,
+  encodeAudioChunk,
+  decodeAudioChunk,
+} from "./audio/pcmHelpers"
+export { PlaybackScheduler } from "./audio/playbackScheduler"
+export type { PlaybackCallbacks } from "./audio/playbackScheduler"
+export { MicCapture } from "./audio/micCapture"
+export type { AudioChunkHandler } from "./audio/micCapture"
+
 // Stage-1 scaffold marker — remove when AriaCore.ts lifts in commit 11.
-export const ARIA_CORE_SCAFFOLD = "stage-1-providers-lifted-2026-06-16" as const
+export const ARIA_CORE_SCAFFOLD = "stage-1-audio-lifted-2026-06-16" as const
