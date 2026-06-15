@@ -82,5 +82,11 @@ export type {
   SessionAdapter,
 } from "./state/sqliteSessionStore"
 
+// Commands — lifted 2026-06-16 (commit 4 of Stage 1)
+export { CommandRegistry } from "./commands/commandRegistry"
+export { CommandRouter } from "./commands/commandRouter"
+export type { RouterCallbacks } from "./commands/commandRouter"
+export { createBuiltinCommands, BUILTIN_COMMANDS } from "./commands/builtinCommands"
+
 // Stage-1 scaffold marker — remove when AriaCore.ts lifts in commit 11.
-export const ARIA_CORE_SCAFFOLD = "stage-1-state-lifted-2026-06-16" as const
+export const ARIA_CORE_SCAFFOLD = "stage-1-commands-lifted-2026-06-16" as const
