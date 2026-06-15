@@ -18,6 +18,7 @@ import { BrowserPane } from './components/BrowserPane';
 import { StudioPane } from './components/StudioPane';
 import { AtlasConsole } from './components/AtlasConsole';
 import { installAtlasErrorCapture } from './lib/atlas-console';
+import { installAriaCoreSmoke } from './lib/aria-core-bootstrap';
 
 // Icons
 import {
@@ -58,6 +59,18 @@ export default function App() {
   // Install Atlas global error capture once per session
   useEffect(() => {
     installAtlasErrorCapture(sessionId);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // intentionally run once on mount
+
+  // Stage 1 — register aria-core with SAG and expose window.__ariaCore for
+  // CHECKPOINT-B smoke testing. Idempotent; the Promise is cached inside
+  // installAriaCoreSmoke so React StrictMode's double-mount is safe.
+  useEffect(() => {
+    installAriaCoreSmoke(sessionId).catch((err) => {
+      // Bootstrap failure is non-fatal — Hub continues without aria-core.
+      // eslint-disable-next-line no-console
+      console.warn('[aria-core] bootstrap failed:', err);
+    });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // intentionally run once on mount
 
