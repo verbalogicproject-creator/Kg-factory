@@ -88,5 +88,9 @@ export { CommandRouter } from "./commands/commandRouter"
 export type { RouterCallbacks } from "./commands/commandRouter"
 export { createBuiltinCommands, BUILTIN_COMMANDS } from "./commands/builtinCommands"
 
+// Context — lifted 2026-06-16 (commit 5 of Stage 1)
+export { ContextEngine } from "./context/contextEngine"
+export { PromptBuilder } from "./context/promptBuilder"
+
 // Stage-1 scaffold marker — remove when AriaCore.ts lifts in commit 11.
-export const ARIA_CORE_SCAFFOLD = "stage-1-commands-lifted-2026-06-16" as const
+export const ARIA_CORE_SCAFFOLD = "stage-1-context-lifted-2026-06-16" as const
