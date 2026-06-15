@@ -1,0 +1,101 @@
+# modules/aria-core/ — Voice/audio/persona/knowledge orchestrator with SAG adapter
+# format: ctx/1.0
+# last-verified: 2026-06-16
+# status: scaffold — source lift pending Stage 1 follow-up commits
+# edges: -> call/render | ~> subscribe/read | => HTTP API call
+
+## Root @entry
+  AriaCore : Orchestrator wiring provider + registry + engine + router + stores [lib]
+    -> CommandRegistry, CommandRouter, ContextEngine
+    -> useAriaSession, useReportPad
+    -> SagAdapter
+    => /api/sag/operation, /api/sag/catalog/register, /api/sag/register_studio
+
+## Audio
+  MicCapture : Mic-stream capture with one-way ownership coordination [lib]
+  PlaybackScheduler : Base64 PCM playback scheduler [lib]
+  pcmHelpers : Float ↔ 16-bit PCM, base64 codec [lib]
+
+## Commands
+  CommandRegistry : Map of FunctionDeclaration handlers [lib]
+  CommandRouter : Routes provider FunctionCalls to registry handlers [lib]
+    -> CommandRegistry
+    -> SagAdapter
+  builtinCommands : Default command set (set_status, get_state, etc.) [lib]
+
+## Context
+  ContextEngine : Multi-context definition manager (platform / member / template) [lib]
+    -> PromptBuilder
+  PromptBuilder : System-prompt assembly from persona + context + injectors [lib]
+    ~> useAriaSession
+
+## Providers
+  BaseProvider : Provider interface — connect/disconnect/sendText/onEvent [lib]
+  GeminiLiveProvider : Gemini Live WebSocket adapter; supports tokenProvider for refresh [lib]
+    -> BaseProvider
+  GeminiLiveSDK : @google/genai SDK wrapper [lib]
+  WebLLMProvider : NEW — Browser WebGPU local model (Llama 3.2 1B etc.) [lib]
+    -> BaseProvider
+  GGUFProvider : NEW — Local llama-server REST adapter [lib]
+    -> BaseProvider
+
+## Persona
+  personaSchema : Zod schema for 4D persona (emotional/linguistic/relational/temporal) [lib]
+  cartridgeSchema : Zod schema for persona cartridges [lib]
+  personaLoader : Validates + merges persona JSON cartridges [lib]
+    -> personaSchema
+  cartridgeLoader : Loads cartridge JSON, validates, returns runtime config [lib]
+    -> cartridgeSchema
+
+## Knowledge
+  BM25Index : BM25 term-frequency scorer [lib]
+  HashEmbedder : Deterministic hash-based pseudo-embeddings [lib]
+  GraphScorer : Graph-RAG topology-aware scorer [lib]
+  HybridFusion : Combines BM25 + embeddings + graph scores via weight profiles [lib]
+    -> BM25Index, HashEmbedder, GraphScorer
+  IntentRouter : Classifies query intent → weight profile [lib]
+  QueryCache : LRU cache with metrics [lib]
+  MemoryFusion : Server-side memory retrieval combiner [lib]
+  weightProfiles : QueryIntent enum + INTENT_WEIGHTS map + WeightProfile type [lib]
+
+## State
+  useAriaSession : Session store (messages, status, transitions) [store]
+  useReportPad : Report-pad store (entries, types) [store]
+  useSuggestion : Suggestion store [store]
+  useKgStore : In-memory KG store with retrieval [store]
+  ariaStateMachine : idle → listening → thinking → speaking transitions [lib]
+  sessionStore : Session persistence abstraction [lib]
+  sqliteSessionStore : idb-backed (despite name) session adapter [lib]
+
+## Types
+  provider : AriaProvider, AriaProviderConfig, FunctionCall, ProviderEvent [type]
+  command : CommandContext, UICommand, CommandHandler [type]
+  context : ContextDefinition, ContextInjector [type]
+  persona : PersonaConfig [type]
+  state : AriaStatus, ARIA_TRANSITIONS, DEFAULT_AUDIO_CONFIG [type]
+  audio : AudioChunk, AudioConfig [type]
+  knowledge : KGNode, KGEdge, RetrievalResult [type]
+
+## SagAdapter @hot
+  SagAdapter : NEW — Routes every aria-core command through POST /api/sag/operation [lib]
+    -> CommandRouter
+    => /api/sag/operation
+  StudioStatePusher : Debounced POST /api/atlas/studio_state on Aria state change [lib]
+    ~> useAriaSession
+    => /api/atlas/studio_state
+  ErrorReporter : try/catch wrapper around command handlers → POST /api/atlas/errors [lib]
+    => /api/atlas/errors
+
+## DevHub
+  logger : Structured logger with levels + topic filters [lib]
+  auditTrail : Wraps command handlers, records inputs/outputs/durations [lib]
+    -> logger
+
+## Backend
+  sag : SAG protocol routes — operation, catalog, register_studio, deictic-query, events [backend]
+  atlas : Awareness routes — snapshot, studio_state, errors, contexts CRUD, claude_jsonl export [backend]
+
+## Provenance
+  source : /storage/emulated/0/Download/claude-projects/ARIA-Therapeutic--main/src/lib/aria-core/ [doc]
+  integration-report : ~/atlas-gemini/Atlas-Aria-integration.md (read for Jarvis singleton + kill-switch pattern) [doc]
+  plan : ~/.claude/plans/polymorphic-finding-hamming.md (Stage 1) [doc]

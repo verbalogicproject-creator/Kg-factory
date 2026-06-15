@@ -9,12 +9,11 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
-      // Path alias for in-repo studios under modules/. Atlas v2 Stage 0 (D1):
-      // node-studio lives at ../modules/node-studio/src and the Hub consumes
-      // it via this alias (no npm file: dep, no symlink). Future studios
-      // (rag-graph-pipeline Stage 2, agentic-studio Stage 3) extend this
-      // pattern with their own alias entries.
+      // Path aliases for in-repo studios under modules/. Hub consumes each via
+      // this map (no npm file: dep, no symlink). Stage 0 wired node-studio;
+      // Stage 1 adds aria-core. Subsequent stages extend with their own entries.
       '@modules/node-studio': path.resolve(__dirname, '../modules/node-studio/src'),
+      '@modules/aria-core': path.resolve(__dirname, '../modules/aria-core/src'),
     },
   },
   server: {

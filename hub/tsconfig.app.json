@@ -21,14 +21,21 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true,
 
-    /* Atlas v2 Stage 0 (D1) — path aliases mirror vite.config.ts so
-       tsc sees the same module graph as the bundler. baseUrl is omitted
-       (deprecated in TS 7); with moduleResolution=bundler the paths are
-       resolved relative to this tsconfig. */
+    /* Atlas Stage 0 (D1) + Stage 1 (aria-core scaffold) — path aliases
+       mirror vite.config.ts so tsc sees the same module graph as the
+       bundler. baseUrl is omitted (deprecated in TS 7); with
+       moduleResolution=bundler the paths are resolved relative to this
+       tsconfig. */
     "paths": {
       "@modules/node-studio": ["../modules/node-studio/src"],
-      "@modules/node-studio/*": ["../modules/node-studio/src/*"]
+      "@modules/node-studio/*": ["../modules/node-studio/src/*"],
+      "@modules/aria-core": ["../modules/aria-core/src"],
+      "@modules/aria-core/*": ["../modules/aria-core/src/*"]
     }
   },
-  "include": ["src", "../modules/node-studio/src"]
+  "include": [
+    "src",
+    "../modules/node-studio/src",
+    "../modules/aria-core/src"
+  ]
 }
