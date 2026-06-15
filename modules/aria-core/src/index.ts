@@ -103,5 +103,10 @@ export {
   enabledTools,
 } from "./persona/cartridgeLoader"
 
+// Providers — lifted 2026-06-16 (commit 7 of Stage 1)
+export { BaseProvider } from "./providers/base"
+export { GeminiLiveProvider } from "./providers/geminiLive"
+export type { GeminiLiveConfig } from "./providers/geminiLive"
+
 // Stage-1 scaffold marker — remove when AriaCore.ts lifts in commit 11.
-export const ARIA_CORE_SCAFFOLD = "stage-1-persona-lifted-2026-06-16" as const
+export const ARIA_CORE_SCAFFOLD = "stage-1-providers-lifted-2026-06-16" as const
