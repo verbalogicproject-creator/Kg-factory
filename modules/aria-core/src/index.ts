@@ -1,6 +1,17 @@
-// modules/aria-core — Stage 1 lift in progress.
-// See modules/aria-core/aria-core.md §"Stage 1 commit plan" for the sequence.
-// Each subdir is exposed here as it lifts; consumers import via `@modules/aria-core`.
+// modules/aria-core — public barrel.
+// Lifted from ARIA-Therapeutic 2026-06-16 (Stage 1). The orchestrator is
+// AriaCore; the sag-adapter (load-bearing Aria → Atlas addition) ships in
+// the next commit.
+//
+// Consumers import via `@modules/aria-core` (alias wired in
+// hub/tsconfig.app.json and hub/vite.config.ts).
+
+// Orchestrator — lifted 2026-06-16 (commit 11 of Stage 1)
+export { AriaCore } from "./AriaCore"
+export type {
+  AriaCoreConfig,
+  ReportPadAdapter,
+} from "./AriaCore"
 
 // Types — lifted 2026-06-16 (commit 2 of Stage 1)
 export type {
@@ -150,5 +161,3 @@ export type { LogSourceConfig, GenericLogEntry } from "./devhub/logger"
 export { CommandAuditTrail } from "./devhub/auditTrail"
 export type { AuditRecord } from "./devhub/auditTrail"
 
-// Stage-1 scaffold marker — remove when AriaCore.ts lifts in commit 11.
-export const ARIA_CORE_SCAFFOLD = "stage-1-devhub-lifted-2026-06-16" as const
