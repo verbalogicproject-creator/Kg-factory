@@ -57,5 +57,30 @@ export type {
 } from "./types/audio"
 export { DEFAULT_AUDIO_CONFIG } from "./types/audio"
 
+// State — lifted 2026-06-16 (commit 3 of Stage 1; kgStore deferred until knowledge/ + persona/ land)
+export {
+  canTransition,
+  transition,
+  validNextStates,
+  isActive,
+  isListening,
+} from "./state/ariaStateMachine"
+
+export { useAriaSession } from "./state/sessionStore"
+
+export { useReportPad } from "./state/reportPadStore"
+export type { EntryType, ReportEntry } from "./state/reportPadStore"
+
+export { useAriaSuggestion } from "./state/suggestionStore"
+export type { GhostSection } from "./state/suggestionStore"
+
+export { SqliteSessionStore } from "./state/sqliteSessionStore"
+export type {
+  MessageRole,
+  MessageRow,
+  SessionRow,
+  SessionAdapter,
+} from "./state/sqliteSessionStore"
+
 // Stage-1 scaffold marker — remove when AriaCore.ts lifts in commit 11.
-export const ARIA_CORE_SCAFFOLD = "stage-1-types-lifted-2026-06-16" as const
+export const ARIA_CORE_SCAFFOLD = "stage-1-state-lifted-2026-06-16" as const
