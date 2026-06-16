@@ -4,7 +4,7 @@
 
 **Architecture:** Atlas — Canonical Substrate Build Plan (port-forward into `kg-factory/modules/*` with kg-factory's SAG protocol as the spine).
 **Strategic-plan reference:** `~/.claude/plans/polymorphic-finding-hamming.md`
-**Closed:** Stage 0 (`CHECKPOINT-A.md` — `dcd50b3`), Stage 1 (`CHECKPOINT-B.md` — `591e29a`).
+**Closed:** Stage 0 (`CHECKPOINT-A.md` — `dcd50b3`), Stage 1 (`CHECKPOINT-B.md` — `591e29a`), Stage 4 (`CHECKPOINT-E.md` — `c81a098`, user E1 walk pending).
 **Last update:** 2026-06-16.
 
 ---
@@ -16,7 +16,7 @@
 | 1 | CHECKPOINT-B E1 walk + reflection (user-side) | pending | — | CHECKPOINT-B.md §1A complete |
 | 2 | Stage 2 — node-studio v2 (atlas-gemini vocabulary + per-node model selector) | pending | #1 | CHECKPOINT-C.md |
 | 3 | Stage 3 — Voice layer (SU Lab port) | pending | #2 | CHECKPOINT-D.md |
-| 4 | Stage 4 — modules/rag-graph-pipeline | pending | — | CHECKPOINT-E.md |
+| 4 | Stage 4 — modules/rag-graph-pipeline | **code-complete** (gate_open — user E1 walk pending) | — | CHECKPOINT-E.md (`c81a098`) |
 | 5 | Stage 5 — modules/agentic-studio v2 | pending | — | CHECKPOINT-F.md |
 | 6 | Stage 6 — Retire drifted aria-core copies | pending | — | `aria-core-retirement-{date}.md` |
 | 7 | Stage 7 — Hub absorbs atlas-gemini OS-shell | pending | — | (TBD when scoped) |
