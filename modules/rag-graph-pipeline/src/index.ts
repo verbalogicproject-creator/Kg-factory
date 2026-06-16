@@ -21,5 +21,19 @@ export type {
   RagGraphPipelineKind,
 } from "./sag-adapter"
 
-// Stage-4 scaffold marker — remove when studio.tsx lands in commit 5.
-export const RAG_GRAPH_PIPELINE_SCAFFOLD = "stage-4-sag-adapter-lifted-2026-06-16" as const
+// Studio root — commit 5
+export { RagGraphPipelineStudio } from "./studio"
+export type { RagGraphPipelineStudioProps } from "./studio"
+
+// Canvas + API re-exports for consumers who want to compose subcomponents
+export { GraphCanvas } from "./canvas/GraphCanvas"
+export type { GraphCanvasProps } from "./canvas/GraphCanvas"
+export { listProjects, getProjectGraph } from "./api"
+export type {
+  GraphNode,
+  GraphEdge,
+  GraphStats,
+  ProjectGraphPayload,
+  ProjectListItem,
+  ProjectListPayload,
+} from "./api/types"
