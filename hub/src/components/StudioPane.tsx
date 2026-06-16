@@ -3,6 +3,11 @@ import { getStudioManifest } from '../api/studios';
 import { issueOperation } from '../api/sag';
 import { NodeStudio, STUDIO_ID as NODE_STUDIO_ID } from '@modules/node-studio';
 import { createNodeStudioClient } from '../lib/node-studio-client';
+import {
+  RagGraphPipelineStudio,
+  RAG_GRAPH_PIPELINE_STUDIO_ID,
+} from '@modules/rag-graph-pipeline';
+import { createRagGraphPipelineClient } from '../lib/rag-graph-pipeline-client';
 import type { StudioManifest } from '../types/nof';
 import { Code, Terminal, Play, AlertCircle, CheckCircle, HelpCircle } from 'lucide-react';
 
@@ -33,6 +38,23 @@ export const StudioPane: React.FC<StudioPaneProps> = ({
     return (
       <div className="studio-pane-content" style={{ height: '100%', position: 'relative' }}>
         <NodeStudio client={nodeStudioClient} session_id={sessionId} />
+      </div>
+    );
+  }
+
+  // Stage 4 — rag-graph-pipeline gets its own renderer. Same hyphen/underscore
+  // dual-accept pattern as node-studio: directory is rag-graph-pipeline,
+  // SAG namespace is rag_graph_pipeline. Accept both as the studio identity.
+  const isRagGraph =
+    studioId === RAG_GRAPH_PIPELINE_STUDIO_ID || studioId === 'rag-graph-pipeline';
+  const ragGraphClient = useMemo(
+    () => (isRagGraph ? createRagGraphPipelineClient(sessionId) : null),
+    [isRagGraph, sessionId],
+  );
+  if (isRagGraph && ragGraphClient) {
+    return (
+      <div className="studio-pane-content" style={{ height: '100%', position: 'relative' }}>
+        <RagGraphPipelineStudio sagClient={ragGraphClient} session_id={sessionId} />
       </div>
     );
   }
