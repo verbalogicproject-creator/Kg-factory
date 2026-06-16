@@ -30,12 +30,15 @@
       "@modules/node-studio": ["../modules/node-studio/src"],
       "@modules/node-studio/*": ["../modules/node-studio/src/*"],
       "@modules/aria-core": ["../modules/aria-core/src"],
-      "@modules/aria-core/*": ["../modules/aria-core/src/*"]
+      "@modules/aria-core/*": ["../modules/aria-core/src/*"],
+      "@modules/rag-graph-pipeline": ["../modules/rag-graph-pipeline/src"],
+      "@modules/rag-graph-pipeline/*": ["../modules/rag-graph-pipeline/src/*"]
     }
   },
   "include": [
     "src",
     "../modules/node-studio/src",
-    "../modules/aria-core/src"
+    "../modules/aria-core/src",
+    "../modules/rag-graph-pipeline/src"
   ]
 }

@@ -1,0 +1,46 @@
+# modules/rag-graph-pipeline/ — Visualizes rag-projects/proj_* KG extractions as graphs
+# format: ctx/1.0
+# last-verified: 2026-06-16
+# status: scaffold — backend + frontend follow in Stage 4 commits
+# edges: -> call/render | ~> subscribe/read | => HTTP API call
+
+## Root @entry
+  RagGraphPipelineStudio : Studio root component [component]
+    -> ProjectPicker, GraphCanvas
+    -> bootstrapRagGraphPipeline (on mount)
+    => /api/sag/operation, /api/atlas/studio_state, /api/atlas/errors
+
+## Project picker
+  ProjectPicker : Lists rag-projects, highlights ones with extractions, on-select fires loadGraph [component]
+    => /api/rag/projects
+    => /api/rag/projects/{id}/graph
+
+## Canvas (read-only)
+  GraphCanvas : React Flow read-only viz of entities + relations [component]
+    -> EntityNode (renderer)
+    -> RelationEdge (renderer)
+  EntityNode : Custom node renderer — confidence drives opacity, type drives color [component]
+  RelationEdge : Custom edge renderer — confidence drives stroke width [component]
+  layout : Auto-layout helper (dagre-style) — borrowed from node-studio canvas/layout.ts [lib]
+
+## SAG adapter
+  manifest : STUDIO_ID='rag_graph_pipeline', 5 kinds — studio_ready/_shutdown, project_selected, graph_loaded, node_clicked [lib]
+  emitter : Binds session_id once; wraps SagClient.emit for studio kinds [lib]
+  bootstrapRagGraphPipeline : Registers kinds + studio with SAG on first mount [lib]
+    => /api/sag/catalog/register, /api/sag/register_studio
+
+## API client
+  listProjects : GET /api/rag/projects [lib]
+  getProjectGraph : GET /api/rag/projects/{id}/graph — returns {nodes, edges, stats} [lib]
+
+## Backend
+  rag : Existing /api/rag/* endpoints (rag_studio.py); NEW /api/rag/projects/{id}/graph projects KG extraction [backend]
+  rag_studio.project_graph : NEW helper — reads latest proj_*/kg/run_*.extraction.json, returns graph payload [backend]
+  sag : SAG protocol — operation, catalog, register_studio [backend]
+  atlas : Awareness — studio_state, errors [backend]
+
+## Provenance
+  source-projects : kg-factory/rag-projects/proj_*/kg/run_*.extraction.json [data]
+  plan : ~/.claude/plans/polymorphic-finding-hamming.md (Stage 4) + docs/plans/atlas-build-tracker.md (Task #4) [doc]
+  canvas-pattern : modules/node-studio/src/canvas/ (Stage 0 reference) [doc]
+  sag-adapter-pattern : modules/node-studio/src/sag-adapter/ + modules/aria-core/src/sag-adapter/ [doc]
