@@ -1,27 +1,48 @@
 /**
  * rag-graph-pipeline API wrappers.
  *
- * Thin fetch wrappers over /api/rag/projects (existing — listed by main.py
- * line 668) and /api/rag/projects/{id}/graph (NEW — Stage 4 commit 2).
+ * Thin fetch wrappers over /api/rag/projects (existing) and
+ * /api/rag/projects/{id}/graph (Stage 4).
  *
- * Host base URL is resolved at call time via window.location so the same
- * code works under the Hub dev server (port 3000) and the Tauri/built
- * variants (where the backend runs at the same origin).
+ * Base URL + auth: read from the same surfaces as hub/src/api/client.ts.
+ *   - Base URL: localStorage['hub_backend_url'] || 'http://127.0.0.1:8000'.
+ *     The Hub exposes a "Connection Settings" modal that writes this key.
+ *   - Agent key: import.meta.env.VITE_AGENT_KEY (Vite build-time env;
+ *     hub/.env sets this from backend/.sag-bootstrap-key).
+ *
+ * Earlier version used window.location.origin which broke whenever vite
+ * drifted off its canonical port. See modules/agentic-studio/src/api/
+ * agentic.ts for the same fix in the sibling studio.
  */
 
 import type { ProjectListPayload, ProjectGraphPayload } from "./types"
 
+const DEFAULT_BASE_URL = "http://127.0.0.1:8000"
+
 function apiBase(): string {
-  if (typeof window !== "undefined" && window.location) {
-    return window.location.origin
+  if (typeof window !== "undefined") {
+    return (
+      window.localStorage?.getItem("hub_backend_url") || DEFAULT_BASE_URL
+    )
   }
-  return "http://127.0.0.1:8000"
+  return DEFAULT_BASE_URL
+}
+
+function agentKey(): string {
+  if (typeof window !== "undefined") {
+    return ((import.meta as ImportMeta).env?.VITE_AGENT_KEY as string) || ""
+  }
+  return ""
 }
 
 async function getJson<T>(path: string): Promise<T> {
+  const headers: Record<string, string> = { Accept: "application/json" }
+  const key = agentKey()
+  if (key) headers["X-Agent-Key"] = key
+
   const res = await fetch(`${apiBase()}${path}`, {
     method: "GET",
-    headers: { Accept: "application/json" },
+    headers,
   })
   if (!res.ok) {
     const body = await res.text().catch(() => "")
