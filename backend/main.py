@@ -57,12 +57,21 @@ app = FastAPI(
 )
 
 # CORS middleware
-# allow_origin_regex covers the dev-tunnel case (cloudflare/ngrok URLs rotate
-# on every restart). Literal CORS_ORIGINS still wins for hardcoded entries.
+# allow_origin_regex covers two cases the literal CORS_ORIGINS list misses:
+#  1. Dev tunnels (cloudflare/ngrok URLs rotate on every restart).
+#  2. Localhost ports drift when the canonical port is taken — vite starts
+#     on 5173 by default but falls through to 5174/5175/... when 5173 is
+#     held by another process. Without the localhost-any-port pattern the
+#     browser's CORS preflight from the drifted port 400s and the Hub
+#     surfaces a misleading "Failed to fetch" error. Literal CORS_ORIGINS
+#     still wins for hardcoded entries.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
-    allow_origin_regex=r"https://.*\.(trycloudflare\.com|ngrok-free\.dev|ngrok\.io)",
+    allow_origin_regex=(
+        r"https://.*\.(trycloudflare\.com|ngrok-free\.dev|ngrok\.io)"
+        r"|http://(localhost|127\.0\.0\.1):[0-9]+"
+    ),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
