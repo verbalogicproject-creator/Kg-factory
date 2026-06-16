@@ -5,12 +5,23 @@
  * with occurrence counts, first/last-seen timestamps, and a Resolve button.
  * Stack traces expand on click. Ctrl+` toggles open/closed from anywhere.
  *
- * AC surface: AC-S0-13 live verification — the error dedup is visible here.
+ * 2026-06-16 comprehensive-error cycle:
+ *   - Severity badge per row (warn / error / fatal) — color-coded inline
+ *     with the error_type so triage is one glance.
+ *   - Severity counts in the toggle button (e.g. "Atlas Console 2·3·1").
+ *   - Clickable severity-filter pills in the drawer header.
+ *   - Breadcrumb event sequences shown above the stack trace when present
+ *     (the recent_event_sequences field shipped in commit b580d35).
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ChevronDown, ChevronUp, X } from 'lucide-react';
-import { getSnapshot, resolveError, type AtlasErrorRow } from '../api/atlas';
+import {
+  getSnapshot,
+  resolveError,
+  type AtlasErrorRow,
+  type ErrorSeverity,
+} from '../api/atlas';
 
 interface AtlasConsoleProps {
   sessionId: string;
@@ -23,11 +34,51 @@ function relTime(ts: number): string {
   return `${Math.round(diffMs / 3_600_000)}h ago`;
 }
 
+// Severity → visual style. Picked to match the conventions React/Chrome
+// devtools use (yellow=warn, red=error, magenta=fatal) so the colors
+// translate the same meaning a developer is already used to.
+const SEVERITY_VISUAL: Record<ErrorSeverity, {
+  label: string;
+  bg: string;
+  border: string;
+  fg: string;
+}> = {
+  warn:  { label: 'WARN',  bg: '#3a2e10', border: '#a07820', fg: '#f0c060' },
+  error: { label: 'ERROR', bg: '#3a1818', border: '#8b2020', fg: '#ff6b6b' },
+  fatal: { label: 'FATAL', bg: '#3a1030', border: '#a02078', fg: '#ff60c0' },
+};
+
+function severityOf(row: AtlasErrorRow): ErrorSeverity {
+  // Legacy rows pre-migration may not carry the field; default to 'error'.
+  const v = row.severity;
+  return v === 'warn' || v === 'fatal' ? v : 'error';
+}
+
+/**
+ * Parse recent_event_sequences (stored server-side as JSON text) into a
+ * number[] safely. Empty string, null, undefined, or malformed JSON all
+ * resolve to [] — never throws.
+ */
+function parseBreadcrumbs(raw: string | undefined): number[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map((n) => (typeof n === 'number' && Number.isFinite(n) ? n : null))
+      .filter((n): n is number => n !== null);
+  } catch {
+    return [];
+  }
+}
+
 export function AtlasConsole({ sessionId }: AtlasConsoleProps) {
   const [open, setOpen] = useState(false);
   const [errors, setErrors] = useState<AtlasErrorRow[]>([]);
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [resolving, setResolving] = useState<Set<number>>(new Set());
+  // null = no filter; otherwise show only rows of that severity.
+  const [filterSeverity, setFilterSeverity] = useState<ErrorSeverity | null>(null);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const poll = useCallback(async () => {
@@ -76,7 +127,32 @@ export function AtlasConsole({ sessionId }: AtlasConsoleProps) {
     [],
   );
 
+  // Counts grouped by severity. Cheap to recompute; `errors` only changes
+  // on poll (every 5s) or resolve.
+  const countsBySeverity = useMemo(() => {
+    const result: Record<ErrorSeverity, number> = { warn: 0, error: 0, fatal: 0 };
+    for (const e of errors) {
+      result[severityOf(e)]++;
+    }
+    return result;
+  }, [errors]);
+
+  const filteredErrors = useMemo(() => {
+    if (filterSeverity === null) return errors;
+    return errors.filter((e) => severityOf(e) === filterSeverity);
+  }, [errors, filterSeverity]);
+
   const count = errors.length;
+  // Highest severity present drives the toggle button's accent color so a
+  // single fatal row is more visible than 20 warns.
+  const dominantSeverity: ErrorSeverity | null =
+    countsBySeverity.fatal > 0
+      ? 'fatal'
+      : countsBySeverity.error > 0
+        ? 'error'
+        : countsBySeverity.warn > 0
+          ? 'warn'
+          : null;
 
   return (
     <div
@@ -90,7 +166,9 @@ export function AtlasConsole({ sessionId }: AtlasConsoleProps) {
         fontSize: 12,
       }}
     >
-      {/* Toggle button */}
+      {/* Toggle button — color matches the highest-severity row in the
+          drawer (fatal > error > warn > clean). Per-severity counts chip
+          inline so triage doesn't require opening the drawer. */}
       <button
         onClick={() => setOpen((v) => !v)}
         title="Atlas error console (Ctrl+`)"
@@ -98,11 +176,13 @@ export function AtlasConsole({ sessionId }: AtlasConsoleProps) {
           display: 'flex',
           alignItems: 'center',
           gap: 6,
-          background: count > 0 ? '#2a1a1a' : '#1a1f2a',
-          border: `1px solid ${count > 0 ? '#8b2020' : '#2a3a5e'}`,
+          background: dominantSeverity ? SEVERITY_VISUAL[dominantSeverity].bg : '#1a1f2a',
+          border: `1px solid ${
+            dominantSeverity ? SEVERITY_VISUAL[dominantSeverity].border : '#2a3a5e'
+          }`,
           borderRadius: open ? '6px 6px 0 0' : 6,
           padding: '4px 10px',
-          color: count > 0 ? '#ff6b6b' : '#8899aa',
+          color: dominantSeverity ? SEVERITY_VISUAL[dominantSeverity].fg : '#8899aa',
           cursor: 'pointer',
           fontSize: 12,
           marginLeft: 'auto',
@@ -112,17 +192,26 @@ export function AtlasConsole({ sessionId }: AtlasConsoleProps) {
         <AlertTriangle size={13} />
         <span>Atlas Console</span>
         {count > 0 && (
-          <span
-            style={{
-              background: '#8b2020',
-              color: '#fff',
-              borderRadius: 10,
-              padding: '0 6px',
-              fontSize: 10,
-              fontWeight: 'bold',
-            }}
-          >
-            {count}
+          <span style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+            {(['fatal', 'error', 'warn'] as const).map((sev) =>
+              countsBySeverity[sev] > 0 ? (
+                <span
+                  key={sev}
+                  title={`${countsBySeverity[sev]} ${sev}`}
+                  style={{
+                    background: SEVERITY_VISUAL[sev].border,
+                    color: '#fff',
+                    borderRadius: 10,
+                    padding: '0 6px',
+                    fontSize: 10,
+                    fontWeight: 'bold',
+                    lineHeight: '14px',
+                  }}
+                >
+                  {countsBySeverity[sev]}
+                </span>
+              ) : null,
+            )}
           </span>
         )}
         {open ? <ChevronDown size={12} /> : <ChevronUp size={12} />}
@@ -136,95 +225,220 @@ export function AtlasConsole({ sessionId }: AtlasConsoleProps) {
             border: '1px solid #2a3a5e',
             borderTop: 'none',
             borderRadius: '0 0 6px 6px',
-            maxHeight: 320,
+            maxHeight: 360,
             overflowY: 'auto',
           }}
         >
+          {/* Filter row — click a severity pill to filter; click again to clear */}
+          {count > 0 && (
+            <div
+              style={{
+                display: 'flex',
+                gap: 6,
+                padding: '6px 10px',
+                borderBottom: '1px solid #1a2a3a',
+                background: '#0a0d12',
+                position: 'sticky',
+                top: 0,
+                zIndex: 1,
+              }}
+            >
+              <span style={{ color: '#556677', fontSize: 10, alignSelf: 'center' }}>
+                FILTER
+              </span>
+              {(['fatal', 'error', 'warn'] as const).map((sev) => {
+                const n = countsBySeverity[sev];
+                const active = filterSeverity === sev;
+                const v = SEVERITY_VISUAL[sev];
+                return (
+                  <button
+                    key={sev}
+                    onClick={() =>
+                      setFilterSeverity((cur) => (cur === sev ? null : sev))
+                    }
+                    disabled={n === 0}
+                    title={
+                      active
+                        ? `Showing ${sev} only — click to clear`
+                        : n > 0
+                          ? `Show only ${sev}`
+                          : `No ${sev} errors`
+                    }
+                    style={{
+                      background: active ? v.border : v.bg,
+                      border: `1px solid ${v.border}`,
+                      borderRadius: 3,
+                      padding: '2px 8px',
+                      fontSize: 10,
+                      fontWeight: 600,
+                      color: active ? '#fff' : v.fg,
+                      cursor: n > 0 ? 'pointer' : 'not-allowed',
+                      opacity: n > 0 ? 1 : 0.35,
+                    }}
+                  >
+                    {v.label} · {n}
+                  </button>
+                );
+              })}
+              {filterSeverity !== null && (
+                <button
+                  onClick={() => setFilterSeverity(null)}
+                  title="Clear filter"
+                  style={{
+                    background: 'transparent',
+                    border: '1px solid #2a3a5e',
+                    borderRadius: 3,
+                    padding: '2px 8px',
+                    fontSize: 10,
+                    color: '#8899aa',
+                    cursor: 'pointer',
+                    marginLeft: 'auto',
+                  }}
+                >
+                  CLEAR
+                </button>
+              )}
+            </div>
+          )}
+
           {count === 0 ? (
             <div style={{ padding: 16, color: '#556677', textAlign: 'center' }}>
               No unresolved errors
             </div>
+          ) : filteredErrors.length === 0 ? (
+            <div style={{ padding: 16, color: '#556677', textAlign: 'center' }}>
+              No errors match the active filter
+            </div>
           ) : (
-            errors.map((err) => (
-              <div
-                key={err.id}
-                style={{
-                  borderBottom: '1px solid #1a2a3a',
-                  padding: '8px 10px',
-                }}
-              >
+            filteredErrors.map((err) => {
+              const sev = severityOf(err);
+              const sevVisual = SEVERITY_VISUAL[sev];
+              const breadcrumbs = parseBreadcrumbs(err.recent_event_sequences);
+              return (
                 <div
+                  key={err.id}
                   style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'flex-start',
-                    gap: 8,
+                    borderBottom: '1px solid #1a2a3a',
+                    // Subtle left border accent in the severity color — makes
+                    // the row scannable at a glance even when scrolled.
+                    borderLeft: `3px solid ${sevVisual.border}`,
+                    padding: '8px 10px',
                   }}
                 >
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ color: '#ff6b6b', fontWeight: 600 }}>
-                      {err.error_type}
-                    </div>
-                    <div
-                      style={{
-                        color: '#c8d8e8',
-                        marginTop: 2,
-                        wordBreak: 'break-word',
-                      }}
-                    >
-                      {err.message}
-                    </div>
-                    <div style={{ color: '#556677', marginTop: 3 }}>
-                      ×{err.occurrences} · last {relTime(err.last_seen)}
-                      {err.studio_id
-                        ? ` · ${err.studio_id}`
-                        : ''}
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
-                    <button
-                      onClick={() =>
-                        setExpandedId((id) => (id === err.id ? null : err.id))
-                      }
-                      title="Toggle stack trace"
-                      style={iconBtnStyle}
-                    >
-                      {expandedId === err.id ? (
-                        <ChevronUp size={12} />
-                      ) : (
-                        <ChevronDown size={12} />
-                      )}
-                    </button>
-                    <button
-                      onClick={() => handleResolve(err.id)}
-                      disabled={resolving.has(err.id)}
-                      title="Mark resolved"
-                      style={{ ...iconBtnStyle, color: '#4ea0ff' }}
-                    >
-                      <X size={12} />
-                    </button>
-                  </div>
-                </div>
-                {expandedId === err.id && (
-                  <pre
+                  <div
                     style={{
-                      marginTop: 6,
-                      padding: '6px 8px',
-                      background: '#0a0e14',
-                      border: '1px solid #1a2a3a',
-                      borderRadius: 4,
-                      fontSize: 10,
-                      color: '#8899aa',
-                      overflowX: 'auto',
-                      maxHeight: 120,
-                      overflowY: 'auto',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'flex-start',
+                      gap: 8,
                     }}
                   >
-                    {err.stack_trace || '(no stack trace)'}
-                  </pre>
-                )}
-              </div>
-            ))
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <span
+                          style={{
+                            background: sevVisual.bg,
+                            border: `1px solid ${sevVisual.border}`,
+                            color: sevVisual.fg,
+                            fontSize: 9,
+                            fontWeight: 700,
+                            padding: '1px 5px',
+                            borderRadius: 3,
+                            letterSpacing: 0.5,
+                            flexShrink: 0,
+                          }}
+                        >
+                          {sevVisual.label}
+                        </span>
+                        <span style={{ color: sevVisual.fg, fontWeight: 600 }}>
+                          {err.error_type}
+                        </span>
+                      </div>
+                      <div
+                        style={{
+                          color: '#c8d8e8',
+                          marginTop: 2,
+                          wordBreak: 'break-word',
+                        }}
+                      >
+                        {err.message}
+                      </div>
+                      <div style={{ color: '#556677', marginTop: 3 }}>
+                        ×{err.occurrences} · last {relTime(err.last_seen)}
+                        {err.studio_id ? ` · ${err.studio_id}` : ''}
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+                      <button
+                        onClick={() =>
+                          setExpandedId((id) => (id === err.id ? null : err.id))
+                        }
+                        title="Toggle stack trace + breadcrumbs"
+                        style={iconBtnStyle}
+                      >
+                        {expandedId === err.id ? (
+                          <ChevronUp size={12} />
+                        ) : (
+                          <ChevronDown size={12} />
+                        )}
+                      </button>
+                      <button
+                        onClick={() => handleResolve(err.id)}
+                        disabled={resolving.has(err.id)}
+                        title="Mark resolved"
+                        style={{ ...iconBtnStyle, color: '#4ea0ff' }}
+                      >
+                        <X size={12} />
+                      </button>
+                    </div>
+                  </div>
+                  {expandedId === err.id && (
+                    <div style={{ marginTop: 6 }}>
+                      {breadcrumbs.length > 0 && (
+                        <div
+                          style={{
+                            padding: '4px 8px',
+                            background: '#0a0e14',
+                            border: '1px solid #1a2a3a',
+                            borderRadius: 4,
+                            fontSize: 10,
+                            color: '#8899aa',
+                            marginBottom: 4,
+                          }}
+                        >
+                          <span style={{ color: '#556677' }}>BREADCRUMBS</span>{' '}
+                          {breadcrumbs.join(' → ')}
+                        </div>
+                      )}
+                      <pre
+                        style={{
+                          margin: 0,
+                          padding: '6px 8px',
+                          background: '#0a0e14',
+                          border: '1px solid #1a2a3a',
+                          borderRadius: 4,
+                          fontSize: 10,
+                          color: '#8899aa',
+                          overflowX: 'auto',
+                          maxHeight: 160,
+                          overflowY: 'auto',
+                          whiteSpace: 'pre-wrap',
+                        }}
+                      >
+                        {err.stack_trace || '(no stack trace)'}
+                      </pre>
+                    </div>
+                  )}
+                </div>
+              );
+            })
           )}
         </div>
       )}
