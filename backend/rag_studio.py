@@ -809,6 +809,106 @@ def heuristic_extract(chunks: List[Dict[str, Any]], schema: Dict[str, Any]) -> D
     return {"entities": entities, "relations": relations, "provider": "heuristic"}
 
 
+def _latest_extraction_path(bundle: Path) -> Optional[Path]:
+    """Return the newest <run_id>.extraction.json under bundle/kg/, or None."""
+    kg_dir = bundle / "kg"
+    if not kg_dir.exists():
+        return None
+    candidates = sorted(
+        (p for p in kg_dir.glob("*.extraction.json") if p.is_file()),
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    )
+    return candidates[0] if candidates else None
+
+
+def project_graph(project_id: str) -> Dict[str, Any]:
+    """
+    Project a rag-project's latest KG extraction as graph {nodes, edges, stats}.
+
+    Reads the most recent proj_<id>/kg/<run_id>.extraction.json. Returns an empty
+    graph (no error) when the project has no extraction yet — Stage 4's
+    rag-graph-pipeline studio surfaces this as "no graph extracted yet"
+    rather than treating it as a 404.
+
+    Node id derivation mirrors patches_from_extraction so the same sha1
+    scheme survives if a later stage wires this projection into graph
+    patches (avoids cross-projection id drift).
+    """
+    project = require_bundle_project(project_id)
+    bundle = Path(project["path"])
+    extraction_path = _latest_extraction_path(bundle)
+
+    if extraction_path is None:
+        return {
+            "nodes": [],
+            "edges": [],
+            "stats": {
+                "entity_count": 0,
+                "relation_count": 0,
+                "provider": "",
+                "run_id": "",
+                "message": "No extraction.json found under bundle/kg/. Run a pipeline to populate.",
+            },
+        }
+
+    run_id = extraction_path.stem.replace(".extraction", "")
+    extraction = read_json(extraction_path, {}) or {}
+    entities = extraction.get("entities") or []
+    relations = extraction.get("relations") or []
+
+    node_ids: Dict[str, str] = {}
+    nodes: List[Dict[str, Any]] = []
+    for entity in entities:
+        name = str(entity.get("name") or "").strip()
+        if not name:
+            continue
+        node_id = f"nlke_{hashlib.sha1((project['id'] + name).encode('utf-8')).hexdigest()[:12]}"
+        # First occurrence wins; later duplicates collapse onto the same id.
+        if name.lower() not in node_ids:
+            node_ids[name.lower()] = node_id
+            nodes.append({
+                "id": node_id,
+                "label": name[:160],
+                "type": str(entity.get("type") or "Concept")[:64],
+                "confidence": float(entity.get("confidence") or 0.5),
+                "source_chunk_ids": entity.get("source_chunk_ids") or [],
+                "description": str(entity.get("description") or "")[:2000],
+            })
+
+    edges: List[Dict[str, Any]] = []
+    seen_edge_ids: set[str] = set()
+    for relation in relations:
+        source = node_ids.get(str(relation.get("source") or "").lower())
+        target = node_ids.get(str(relation.get("target") or "").lower())
+        if not source or not target or source == target:
+            continue
+        rel_type = str(relation.get("type") or "related_to")[:64]
+        edge_id = f"nlke_edge_{hashlib.sha1((source + target + rel_type).encode('utf-8')).hexdigest()[:12]}"
+        if edge_id in seen_edge_ids:
+            continue
+        seen_edge_ids.add(edge_id)
+        edges.append({
+            "id": edge_id,
+            "source": source,
+            "target": target,
+            "type": rel_type,
+            "confidence": float(relation.get("confidence") or 0.5),
+            "description": str(relation.get("description") or "")[:1000],
+        })
+
+    return {
+        "nodes": nodes,
+        "edges": edges,
+        "stats": {
+            "entity_count": len(nodes),
+            "relation_count": len(edges),
+            "provider": str(extraction.get("provider") or ""),
+            "run_id": run_id,
+        },
+    }
+
+
 def patches_from_extraction(project: Dict[str, Any], extraction: Dict[str, Any]) -> List[Dict[str, Any]]:
     entities = extraction.get("entities") or []
     relations = extraction.get("relations") or []

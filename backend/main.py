@@ -708,6 +708,27 @@ async def activate_rag_project(project_id: str):
         raise HTTPException(status_code=500, detail=f"RAG project activation failed: {str(e)}")
 
 
+@app.get("/api/rag/projects/{project_id}/graph")
+async def get_rag_project_graph(project_id: str):
+    """
+    Project a rag-project's latest KG extraction as {nodes, edges, stats}.
+
+    Stage 4 (modules/rag-graph-pipeline) consumes this to render the
+    project's KG on a React Flow canvas. Empty extraction returns an
+    empty graph + a stats.message; missing project returns 404.
+    """
+    try:
+        return rag_studio.project_graph(project_id)
+    except ValueError as e:
+        # require_bundle_project raises ValueError for missing/non-bundle projects.
+        msg = str(e)
+        if "not found" in msg.lower():
+            raise HTTPException(status_code=404, detail=msg)
+        raise HTTPException(status_code=400, detail=msg)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"RAG project graph projection failed: {str(e)}")
+
+
 @app.post("/api/rag/projects/import/cookbook")
 async def import_cookbook_rag_project():
     """Import OpenAI Cookbook bundle sources/config into a KG Factory project."""
