@@ -8,6 +8,11 @@ import {
   RAG_GRAPH_PIPELINE_STUDIO_ID,
 } from '@modules/rag-graph-pipeline';
 import { createRagGraphPipelineClient } from '../lib/rag-graph-pipeline-client';
+import {
+  AgenticStudio,
+  AGENTIC_STUDIO_STUDIO_ID,
+} from '@modules/agentic-studio';
+import { createAgenticStudioClient } from '../lib/agentic-studio-client';
 import type { StudioManifest } from '../types/nof';
 import { Code, Terminal, Play, AlertCircle, CheckCircle, HelpCircle } from 'lucide-react';
 
@@ -55,6 +60,22 @@ export const StudioPane: React.FC<StudioPaneProps> = ({
     return (
       <div className="studio-pane-content" style={{ height: '100%', position: 'relative' }}>
         <RagGraphPipelineStudio sagClient={ragGraphClient} session_id={sessionId} />
+      </div>
+    );
+  }
+
+  // Stage 5 — agentic-studio gets its own renderer. Same hyphen/underscore
+  // dual-accept (directory is agentic-studio, SAG namespace is agentic_studio).
+  const isAgentic =
+    studioId === AGENTIC_STUDIO_STUDIO_ID || studioId === 'agentic-studio';
+  const agenticClient = useMemo(
+    () => (isAgentic ? createAgenticStudioClient(sessionId) : null),
+    [isAgentic, sessionId],
+  );
+  if (isAgentic && agenticClient) {
+    return (
+      <div className="studio-pane-content" style={{ height: '100%', position: 'relative' }}>
+        <AgenticStudio sagClient={agenticClient} session_id={sessionId} />
       </div>
     );
   }
