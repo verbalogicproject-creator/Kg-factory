@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useMemo } from 'react';
 import type { SAGEvent } from '../types/sag';
 import { getEvents } from '../api/sag';
 import { getBaseUrl } from '../api/client';
+import { noteSagEvent } from '../lib/atlas-console';
 
 export function useSAGEvents(sessionId: string) {
   const [events, setEvents] = useState<SAGEvent[]>([]);
@@ -29,6 +30,10 @@ export function useSAGEvents(sessionId: string) {
           if (ev.sequence > maxSequenceRef.current) {
             maxSequenceRef.current = ev.sequence;
           }
+          // 2026-06-16 comprehensive-error cycle: feed each new event's
+          // sequence into the breadcrumb ring buffer so any error that
+          // fires soon after carries the context of what just happened.
+          noteSagEvent(ev.sequence);
         }
       });
 

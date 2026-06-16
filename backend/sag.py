@@ -209,6 +209,28 @@ def ensure_sag_schema(db_path: str) -> None:
                     f"ALTER TABLE collaboration_events ADD COLUMN {name} {sqltype}"
                 )
 
+        # Comprehensive-error-logging cycle 2026-06-16: extend sag_errors_dedup
+        # with severity (warn/error/fatal) + recent_event_sequences (JSON
+        # array of the most recent SAG sequences before the error fired —
+        # a breadcrumb trail that turns each row into a replayable context).
+        # `sag_errors_dedup` may not exist yet on a fresh DB; the CREATE
+        # TABLE further down handles that case. We still need to run the
+        # ADD COLUMNs here for already-populated DBs.
+        cursor.execute(
+            "SELECT name FROM sqlite_master "
+            "WHERE type='table' AND name='sag_errors_dedup'"
+        )
+        if cursor.fetchone() is not None:
+            error_new_columns = [
+                ("severity", "TEXT NOT NULL DEFAULT 'error'"),
+                ("recent_event_sequences", "TEXT NOT NULL DEFAULT '[]'"),
+            ]
+            for name, sqltype in error_new_columns:
+                if not _column_exists(cursor, "sag_errors_dedup", name):
+                    cursor.execute(
+                        f"ALTER TABLE sag_errors_dedup ADD COLUMN {name} {sqltype}"
+                    )
+
         # Indexes for SAG query patterns.
         cursor.execute(
             "CREATE INDEX IF NOT EXISTS idx_sag_events_kind ON collaboration_events(event_type)"
@@ -308,7 +330,16 @@ def ensure_sag_schema(db_path: str) -> None:
                 occurrences   INTEGER NOT NULL DEFAULT 1,
                 first_seen    REAL    NOT NULL,
                 last_seen     REAL    NOT NULL,
-                resolved      INTEGER NOT NULL DEFAULT 0
+                resolved      INTEGER NOT NULL DEFAULT 0,
+                -- 2026-06-16 comprehensive-error-logging cycle.
+                -- severity: 'warn' | 'error' | 'fatal' so React deprecation
+                -- warnings don't crowd actual bugs in the AtlasConsole UI.
+                -- recent_event_sequences: JSON array of the N most recent
+                -- SAG event sequences from this session before the error
+                -- fired — a breadcrumb trail that turns each error row into
+                -- a replayable context.
+                severity                TEXT NOT NULL DEFAULT 'error',
+                recent_event_sequences  TEXT NOT NULL DEFAULT '[]'
             )
             """
         )
@@ -1615,6 +1646,9 @@ def delete_context(db_path: str, *, context_id: str) -> Dict[str, Any]:
     return {"deleted": context_id, "messages_dropped": n_messages}
 
 
+_VALID_SEVERITIES = {"warn", "error", "fatal"}
+
+
 def record_error(
     db_path: str,
     *,
@@ -1623,6 +1657,8 @@ def record_error(
     studio_id: str = "",
     session_id: str = "",
     stack_trace: str = "",
+    severity: str = "error",
+    recent_event_sequences: Optional[List[int]] = None,
 ) -> Dict[str, Any]:
     """Record an error with deduplication on (error_type, message, studio_id).
 
@@ -1633,10 +1669,36 @@ def record_error(
     happens, not silently merge). Hence select-then-update-or-insert.
 
     Repeat errors increment `occurrences` + bump `last_seen`. The first
-    row's `stack_trace`, `session_id`, and `first_seen` are preserved — the
-    diagnostic record is the *first* occurrence's context, not the latest.
+    row's `stack_trace`, `session_id`, `severity`, `recent_event_sequences`,
+    and `first_seen` are preserved — the diagnostic record is the *first*
+    occurrence's context, not the latest.
+
+    2026-06-16 comprehensive-error-logging cycle:
+      - severity: 'warn' | 'error' | 'fatal' (default 'error'). Bad values
+        normalised to 'error'.
+      - recent_event_sequences: optional list of SAG sequences the Hub saw
+        just before the error fired. Stored as JSON. Bounded at 10 entries
+        server-side regardless of what the caller sends.
+      - On dedup=False (newly-seen error), also writes a
+        `meta.error_captured` event to collaboration_events so session
+        replays surface the error in the chronological timeline rather
+        than only via the side-table query. Skipped on dedup=True so
+        repeat errors don't flood the events log.
     """
+    if severity not in _VALID_SEVERITIES:
+        severity = "error"
+    seqs = list(recent_event_sequences or [])[-10:]  # cap at 10
+    seqs_json = json.dumps([int(s) for s in seqs if isinstance(s, (int, float))])
     now = time.time()
+
+    # Phase 1: write the dedup row inside its own connection scope. This
+    # transaction MUST close before we attempt to emit the
+    # meta.error_captured SAG event — SQLite serializes writes per file,
+    # and opening a second connection while this one still has an open
+    # transaction triggers "database is locked" (observed 2026-06-16
+    # diagnosis cycle). The emit happens in phase 2 below, after the
+    # connection here closes.
+    should_emit_meta = False
     conn = sqlite3.connect(db_path)
     try:
         cur = conn.cursor()
@@ -1657,26 +1719,77 @@ def record_error(
                 "deduped": True,
                 "occurrences": occ + 1,
                 "last_seen": now,
+                "severity": severity,
             }
         else:
             cur.execute(
                 "INSERT INTO sag_errors_dedup "
                 "(error_type, message, studio_id, session_id, stack_trace, "
-                " occurrences, first_seen, last_seen, resolved) "
-                "VALUES (?, ?, ?, ?, ?, 1, ?, ?, 0)",
-                (error_type, message, studio_id, session_id, stack_trace, now, now),
+                " occurrences, first_seen, last_seen, resolved, severity, "
+                " recent_event_sequences) "
+                "VALUES (?, ?, ?, ?, ?, 1, ?, ?, 0, ?, ?)",
+                (
+                    error_type,
+                    message,
+                    studio_id,
+                    session_id,
+                    stack_trace,
+                    now,
+                    now,
+                    severity,
+                    seqs_json,
+                ),
             )
+            err_id = cur.lastrowid
             result = {
-                "id": cur.lastrowid,
+                "id": err_id,
                 "deduped": False,
                 "occurrences": 1,
                 "first_seen": now,
                 "last_seen": now,
+                "severity": severity,
             }
+            should_emit_meta = True
         conn.commit()
-        return result
     finally:
         conn.close()
+
+    # Phase 2: emit meta.error_captured to the events log so session
+    # replays surface errors in chronological order alongside the actions
+    # that led to them. First-occurrence-only — on dedup-bump we
+    # deliberately do NOT emit to avoid flooding the events table during
+    # render loops. The event payload carries error_id + message excerpt
+    # so readers can join to sag_errors_dedup for full context. Failures
+    # log to stderr but never propagate — error capture must never be
+    # brittle on its own bookkeeping path.
+    if should_emit_meta:
+        try:
+            record_event(
+                db_path,
+                kind="meta.error_captured",
+                session_id=session_id or "",
+                caller_id="atlas-error-capture",
+                payload={
+                    "error_id": result["id"],
+                    "error_type": error_type,
+                    "studio_id": studio_id,
+                    "severity": severity,
+                    "message_excerpt": message[:240],
+                    "recent_event_sequences": seqs,
+                },
+                owner_namespace=None,
+                source_class="atlas_error",
+            )
+        except Exception as exc:
+            import sys
+            print(
+                f"[sag.record_error] meta.error_captured emit failed: "
+                f"{type(exc).__name__}: {exc}",
+                file=sys.stderr,
+                flush=True,
+            )
+
+    return result
 
 
 def resolve_error(db_path: str, *, error_id: int) -> Dict[str, Any]:

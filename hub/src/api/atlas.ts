@@ -17,6 +17,8 @@ export interface AtlasStudioStateSnapshot {
   updated_at: number;
 }
 
+export type ErrorSeverity = 'warn' | 'error' | 'fatal';
+
 export interface AtlasErrorRow {
   id: number;
   error_type: string;
@@ -27,6 +29,11 @@ export interface AtlasErrorRow {
   occurrences: number;
   first_seen: number;
   last_seen: number;
+  /** 2026-06-16 comprehensive-error cycle. May be absent on rows from
+   *  before the migration. */
+  severity?: ErrorSeverity;
+  /** JSON string from the backend — caller parses if needed. */
+  recent_event_sequences?: string;
 }
 
 export interface AtlasSnapshot {
@@ -75,12 +82,18 @@ export async function recordError(input: {
   studio_id?: string;
   session_id?: string;
   stack_trace?: string;
+  /** 'warn' | 'error' | 'fatal'. Defaults to 'error' server-side. */
+  severity?: ErrorSeverity;
+  /** SAG event sequence numbers from this session immediately before the
+   *  error fired. Backend caps at 10 entries. */
+  recent_event_sequences?: number[];
 }): Promise<{
   id: number;
   deduped: boolean;
   occurrences: number;
   first_seen?: number;
   last_seen: number;
+  severity: ErrorSeverity;
 }> {
   return apiRequest('/api/atlas/errors', {
     method: 'POST',

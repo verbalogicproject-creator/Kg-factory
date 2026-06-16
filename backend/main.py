@@ -3013,6 +3013,11 @@ class AtlasErrorRequest(BaseModel):
     studio_id: str = ""
     session_id: str = ""
     stack_trace: str = ""
+    # 2026-06-16 comprehensive-error-logging cycle. severity classifies
+    # React warnings vs real bugs; recent_event_sequences gives each error
+    # a breadcrumb trail of the SAG events that preceded it in this session.
+    severity: str = "error"
+    recent_event_sequences: list[int] = []
 
 
 class AtlasContextCreateRequest(BaseModel):
@@ -3376,6 +3381,8 @@ async def atlas_record_error(
             studio_id=body.studio_id,
             session_id=body.session_id,
             stack_trace=body.stack_trace,
+            severity=body.severity,
+            recent_event_sequences=body.recent_event_sequences,
         )
     except Exception as e:  # noqa: BLE001
         raise HTTPException(status_code=500, detail=f"record_error failed: {e}")
