@@ -5,7 +5,7 @@
  * a hook so consumers (Canvas.tsx, studio.tsx) get one stable shape.
  */
 
-import { useCallback, useState, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import type { Edge, Node } from '@xyflow/react';
 
 export interface CanvasNodeData extends Record<string, unknown> {
@@ -122,16 +122,41 @@ export function useCanvasState(): CanvasState & CanvasActions {
     [],
   );
 
-  return {
-    nodes,
-    edges,
-    selectedNodeIds,
-    addNode,
-    removeNode,
-    editNodeField,
-    setSelection,
-    addEdge,
-    setNodes,
-    setEdges,
-  };
+  // Memoize the return object so consumers can use it directly as a
+  // useCallback / useEffect dependency without triggering infinite render
+  // loops. Without this, a fresh literal is produced on every render, which
+  // cascades through useNodeStudioBindings (where every callback depends on
+  // `canvas`) → studio.tsx's bindings memo → Canvas's onSelectionChange
+  // prop ref → React Flow's selection-notification path → setSelection →
+  // re-render → "Maximum update depth exceeded" (browser.console_error
+  // captured 2026-06-16, debugged from the stack trace stored in
+  // sag_errors_dedup row id=4).
+  //
+  // Every action below is already useCallback([])-stable, and the three
+  // state values are useState-stable; the only unstable thing was the
+  // object literal itself.
+  return useMemo(
+    () => ({
+      nodes,
+      edges,
+      selectedNodeIds,
+      addNode,
+      removeNode,
+      editNodeField,
+      setSelection,
+      addEdge,
+      setNodes,
+      setEdges,
+    }),
+    [
+      nodes,
+      edges,
+      selectedNodeIds,
+      addNode,
+      removeNode,
+      editNodeField,
+      setSelection,
+      addEdge,
+    ],
+  );
 }
