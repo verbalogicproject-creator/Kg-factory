@@ -28,6 +28,7 @@ from collaboration import CollaborationManager
 import kg_intelligence as intelligence
 import provider_router
 import rag_studio
+import agentic_studio
 import sag_profiles
 import sag
 from auth import verify_admin_key, verify_agent_key
@@ -727,6 +728,46 @@ async def get_rag_project_graph(project_id: str):
         raise HTTPException(status_code=400, detail=msg)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"RAG project graph projection failed: {str(e)}")
+
+
+# ── /api/agentic/* ─────────────────────────────────────────────────────────
+# Stage 5 (modules/agentic-studio) — read-only NOF workflow visualization.
+# Discovery + parsing wraps the existing modules/agentic-studio/nof_parser.py;
+# round-trip editing (visual → .nof.md write) is deferred to Stage 5b once
+# Stage 2's per-node model selector + library vocabulary land.
+
+
+@app.get("/api/agentic/workflows")
+async def list_agentic_workflows():
+    """
+    List .nof.md workflows discovered under KG_NOF_WORKFLOWS_DIR (default
+    ~/gemini-sdk/agents/level2). Each item carries parse_status so the
+    picker can disable broken files. Returns 200 even when the discovery
+    root is missing (with a `message` field) — that's a configuration
+    issue the frontend surfaces, not a server fault.
+    """
+    try:
+        return agentic_studio.discover_workflows()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Workflow discovery failed: {str(e)}")
+
+
+@app.get("/api/agentic/workflows/{workflow_id}/graph")
+async def get_agentic_workflow_graph(workflow_id: str):
+    """
+    Parse the .nof.md identified by workflow_id and return Workflow.to_dict()
+    (the same shape the Python WorkflowNode/WorkflowEdge/Workflow dataclasses
+    produce). 404 if the id doesn't resolve to a discovered file; 400 if the
+    file exists but fails to parse.
+    """
+    try:
+        return agentic_studio.workflow_graph(workflow_id)
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Workflow graph projection failed: {str(e)}")
 
 
 @app.post("/api/rag/projects/import/cookbook")
