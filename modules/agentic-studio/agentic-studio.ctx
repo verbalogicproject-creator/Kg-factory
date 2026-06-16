@@ -1,0 +1,52 @@
+# modules/agentic-studio/ — Visualizes .nof.md workflows as node-edge graphs
+# format: ctx/1.0
+# last-verified: 2026-06-16
+# status: scaffold — backend + frontend follow in Stage 5 commits
+# edges: -> call/render | ~> subscribe/read | => HTTP API call
+
+## Root @entry
+  AgenticStudio : Studio root component [component]
+    -> WorkflowPicker, WorkflowCanvas
+    -> bootstrapAgenticStudio (on mount)
+    => /api/sag/operation, /api/atlas/studio_state, /api/atlas/errors
+
+## File picker
+  WorkflowPicker : Lists discovered .nof.md files, on-select fires loadGraph [component]
+    => /api/agentic/workflows
+    => /api/agentic/workflows/{id}/graph
+
+## Canvas (read-only)
+  WorkflowCanvas : React Flow read-only viz of workflow nodes + edges [component]
+    -> AgentNode (renderer)
+    -> WorkflowEdge (renderer — edge_type-driven style)
+  AgentNode : Custom node — model field drives color, agent field drives label [component]
+  WorkflowEdge : Custom edge — edge_type drives style: sequential solid / conditional dashed / parallel doubled [component]
+  layout : Auto-layout — same deterministic grid-with-jitter pattern as rag-graph-pipeline [lib]
+
+## SAG adapter
+  manifest : STUDIO_ID='agentic_studio', 6 kinds — studio_ready/_shutdown, workflow_selected, graph_loaded, node_clicked, edge_clicked [lib]
+  emitter : Binds session_id once; wraps SagClient.emit for studio kinds [lib]
+  bootstrapAgenticStudio : Registers kinds + studio with SAG on first mount [lib]
+    => /api/sag/catalog/register, /api/sag/register_studio
+
+## API client
+  listWorkflows : GET /api/agentic/workflows [lib]
+  getWorkflowGraph : GET /api/agentic/workflows/{id}/graph — returns Workflow.to_dict() [lib]
+
+## Backend
+  agentic : NEW Stage 5 router — workflow discovery + graph projection [backend]
+  agentic_studio_helper : NEW Python module wrapping nof_parser.py; expose discover() + workflow_graph() [backend]
+  sag : SAG protocol — operation, catalog, register_studio [backend]
+  atlas : Awareness — studio_state, errors [backend]
+
+## Pre-existing (kept as-is)
+  nof_parser : NOFParser class — parse(.nof.md) → Workflow → to_dict() / validate() / to_nof() (round-trip) [lib]
+    @entry for the Workflow data model
+  nof_format_spec : NOF format documentation [doc]
+  nof_cascade_dialect : NOF cascade dialect notes [doc]
+
+## Provenance
+  source-workflows : ~/gemini-sdk/agents/level2/*.nof.md (10+ existing files, configurable via KG_NOF_WORKFLOWS_DIR) [data]
+  plan : ~/.claude/plans/polymorphic-finding-hamming.md (Stage 5 minimal scope) + docs/plans/atlas-build-tracker.md (Task #5) [doc]
+  canvas-pattern : modules/rag-graph-pipeline/src/canvas/ + modules/node-studio/src/canvas/ [doc]
+  sag-adapter-pattern : modules/node-studio + modules/aria-core + modules/rag-graph-pipeline sag-adapter dirs [doc]

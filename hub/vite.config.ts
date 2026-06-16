@@ -15,6 +15,7 @@ export default defineConfig({
       '@modules/node-studio': path.resolve(__dirname, '../modules/node-studio/src'),
       '@modules/aria-core': path.resolve(__dirname, '../modules/aria-core/src'),
       '@modules/rag-graph-pipeline': path.resolve(__dirname, '../modules/rag-graph-pipeline/src'),
+      '@modules/agentic-studio': path.resolve(__dirname, '../modules/agentic-studio/src'),
     },
   },
   server: {
