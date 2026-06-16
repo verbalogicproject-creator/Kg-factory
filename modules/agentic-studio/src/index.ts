@@ -21,5 +21,20 @@ export type {
   AgenticStudioKind,
 } from "./sag-adapter"
 
-// Stage-5 scaffold marker — remove when studio.tsx lands in commit 5.
-export const AGENTIC_STUDIO_SCAFFOLD = "stage-5-sag-adapter-lifted-2026-06-16" as const
+// Studio root — commit 5
+export { AgenticStudio } from "./studio"
+export type { AgenticStudioProps } from "./studio"
+
+// Canvas + API re-exports for consumers who want subcomponents
+export { WorkflowCanvas } from "./canvas/WorkflowCanvas"
+export type { WorkflowCanvasProps } from "./canvas/WorkflowCanvas"
+export { listWorkflows, getWorkflowGraph } from "./api"
+export type {
+  WorkflowItem,
+  WorkflowListPayload,
+  WorkflowNode,
+  WorkflowEdge,
+  WorkflowGraphPayload,
+  EdgeType,
+  RoutingMode,
+} from "./api/types"
