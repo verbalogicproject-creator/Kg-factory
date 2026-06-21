@@ -1,37 +1,58 @@
 """Transcript path allowlist — Stage 1 lock (merge-context §9.2).
 
-A project is allowed iff its decoded path starts with any allowlisted prefix.
-Used only by the transcript studio (Stage E). Other studios scan explicit roots.
+Claude Code encodes project paths in `.claude/projects/` by replacing both
+`/` AND `.` with `-`. The encoding is lossy (cannot distinguish original `.`
+from original `-`), so the correct comparison is: ENCODE the allowlist paths
+and check encoded-prefix match against the dirname.
+
+Limitation accepted for v0.1: a sibling repo whose name happens to look like
+"<allowlisted>-<suffix>" would false-positive-match. The architect's current
+3 allowlisted roots have no such siblings, so this is acceptable.
 """
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Iterable
+from typing import Iterator, Optional
 
 import config
 
 
-def is_project_allowed(project_path: str) -> bool:
-    p = str(Path(project_path).resolve())
-    return any(p.startswith(prefix) for prefix in config.TRANSCRIPT_ALLOWLIST)
+def encode_path(path: str) -> str:
+    """Mirror Claude Code's path encoding: '/x/y.z/k-l' → '-x-y-z-k-l'."""
+    return path.replace("/", "-").replace(".", "-")
 
 
-def decode_claude_project_dirname(dirname: str) -> str:
-    """Claude Code encodes project paths as -data-data-com-...-foo.
+def is_project_dirname_allowed(dirname: str) -> bool:
+    """Check if an encoded Claude Code project dirname is allowlisted.
 
-    Reverse the encoding by replacing '-' with '/'. Returns the decoded path.
-    Not perfect for paths that legitimately contain '-' but good enough for
-    allowlist matching against the 3 substrate-architecture roots.
+    Allowed iff the dirname equals some encoded(allowlist_path) OR starts
+    with encoded(allowlist_path) + '-' (subpath).
     """
-    return "/" + dirname.lstrip("-").replace("-", "/")
+    for allow in config.TRANSCRIPT_ALLOWLIST:
+        enc = encode_path(allow)
+        if dirname == enc or dirname.startswith(enc + "-"):
+            return True
+    return False
 
 
-def allowed_project_dirs(root: Path) -> Iterable[Path]:
+def best_decoded_path(dirname: str) -> Optional[str]:
+    """Return the allowlisted root whose encoding prefixes this dirname.
+
+    None if dirname is not allowlisted. Used for audit_anchor + reporting.
+    """
+    for allow in config.TRANSCRIPT_ALLOWLIST:
+        enc = encode_path(allow)
+        if dirname == enc or dirname.startswith(enc + "-"):
+            return allow
+    return None
+
+
+def allowed_project_dirs(root: Path) -> Iterator[Path]:
+    """Yield project subdirectories under `root` that pass the allowlist."""
     if not root.exists():
         return
-    for child in root.iterdir():
+    for child in sorted(root.iterdir()):
         if not child.is_dir():
             continue
-        decoded = decode_claude_project_dirname(child.name)
-        if is_project_allowed(decoded):
+        if is_project_dirname_allowed(child.name):
             yield child

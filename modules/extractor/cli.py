@@ -63,8 +63,13 @@ def cmd_run(args: argparse.Namespace) -> int:
             print(f"=== git ===")
             dispatched["git"] = git_run(dry_run=args.dry_run, limit_files=args.limit_files)
             print()
+        elif sid == "transcript":
+            from studios.transcript.extractor import run as transcript_run
+            print(f"=== transcript ===")
+            dispatched["transcript"] = transcript_run(dry_run=args.dry_run, limit_files=args.limit_files)
+            print()
         else:
-            print(f"[{sid}] parser not yet implemented (Stage E pending)")
+            print(f"[{sid}] unknown studio")
             print()
 
     print("[run] summary:")
