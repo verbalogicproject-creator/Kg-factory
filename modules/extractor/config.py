@@ -33,6 +33,13 @@ PLAN_SOURCE_ROOTS = (
     "/data/data/com.termux/files/home/kg-factory/docs/plans",
     "/data/data/com.termux/files/home/eyal-stack",
 )
+# Dirs that contain noise (node_modules, build outputs, sibling case-study apps
+# whose handoffs are caught by the handoff studio's own globs anyway).
+# Skipped during recursive scans.
+PLAN_EXCLUDE_DIRS = (
+    "node_modules", ".git", "dist", "build", ".next", "__pycache__",
+    ".cache", ".cascade", "case-studies", "_pending", ".venv", "venv",
+)
 HANDOFF_SOURCE_GLOBS = (
     "/data/data/com.termux/files/home/eyal-stack/session-handoff-*.md",
     "/data/data/com.termux/files/home/eyal-stack/session-handoff-*.yaml",

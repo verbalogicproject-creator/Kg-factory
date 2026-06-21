@@ -42,9 +42,30 @@ def cmd_stats(args: argparse.Namespace) -> int:
 
 def cmd_run(args: argparse.Namespace) -> int:
     studios = [args.studio] if args.studio else list(STUDIO_IDS)
-    print(f"[run] requested studios: {studios}")
-    print("[run] Stages B-E parsers not yet implemented — Stage A scaffolding only in this commit.")
-    print("[run] To add a studio's parser, implement studios/<id>/{parser,extractor}.py and dispatch here.")
+    mode = "DRY-RUN" if args.dry_run else "LIVE"
+    print(f"[run] {mode}  studios={studios}  limit_files={args.limit_files}")
+    print()
+
+    dispatched: dict[str, dict] = {}
+    for sid in studios:
+        if sid == "plan":
+            from studios.plan.extractor import run as plan_run
+            print(f"=== plan ===")
+            dispatched["plan"] = plan_run(dry_run=args.dry_run, limit_files=args.limit_files)
+            print()
+        else:
+            print(f"[{sid}] parser not yet implemented (Stages C-E pending)")
+            print()
+
+    print("[run] summary:")
+    for sid, r in dispatched.items():
+        print(f"  {sid:12s}  files: {r['files_processed']} processed / {r['files_skipped']} skipped / {r['files_total']} total")
+        print(f"  {sid:12s}  events: {r['events_emitted']} total")
+        for kind, n in sorted(r['by_kind'].items()):
+            print(f"  {sid:12s}    {kind:35s}  {n}")
+        if r.get('by_marker'):
+            for m, n in sorted(r['by_marker'].items()):
+                print(f"  {sid:12s}    marker={m:12s}  {n}")
     return 0
 
 
@@ -61,6 +82,17 @@ def build_parser() -> argparse.ArgumentParser:
         choices=STUDIO_IDS,
         default=None,
         help="Restrict to a single studio. Default: all 4.",
+    )
+    runp.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print what would emit instead of writing to the substrate. SHA-skip bypassed.",
+    )
+    runp.add_argument(
+        "--limit-files",
+        type=int,
+        default=None,
+        help="Process at most N files per studio (safety bound for first runs).",
     )
     return p
 
