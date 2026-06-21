@@ -1,0 +1,41 @@
+{
+  "manifest_version": "kg-factory/1.0",
+  "description": "Primitive library for the agent-md format. Each entry is a .skill.md / .tool.md / .rag.md / .permissions.md file that templates can ref into via the polymorphic ref field.",
+  "entries": [
+    {
+      "id": "tdd-enforcer",
+      "kind": "skill",
+      "ref": "./skills/tdd-enforcer.skill.md",
+      "label": "TDD Enforcer",
+      "description": "RED-GREEN-REFACTOR hard rule. Used as a pre-condition on code-writing agents."
+    },
+    {
+      "id": "cascade-plan",
+      "kind": "skill",
+      "ref": "./skills/cascade-plan.skill.md",
+      "label": "Cascade Coordinator",
+      "description": "Interview → plan → tier'd dispatch → verify."
+    },
+    {
+      "id": "task-router",
+      "kind": "skill",
+      "ref": "./skills/task-router.skill.md",
+      "label": "Task Router",
+      "description": "Classify task and assign model tier."
+    },
+    {
+      "id": "sonnet-delegate",
+      "kind": "skill",
+      "ref": "./skills/sonnet-delegate.skill.md",
+      "label": "Sonnet Delegation Helper",
+      "description": "Construct delegation prompts for sonnet-coder subagents."
+    },
+    {
+      "id": "gemini-stack-collection",
+      "kind": "rag",
+      "ref": "./rag/gemini-stack-collection.rag.md",
+      "label": "Gemini-Stack Collection",
+      "description": "Local hybrid-retrieval RAG over 21 indexed domains. Zero-hallucination."
+    }
+  ]
+}

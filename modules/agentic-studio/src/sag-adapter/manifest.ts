@@ -5,6 +5,13 @@
  * namespace (sag.py:_validate_kind_for_emit enforces this).
  *
  * Stage 5 ships 6 kinds covering the read-only viz lifecycle.
+ * Cycle 5.5 adds 4 kinds covering the .agent.md template lifecycle:
+ *   template_opened / subgraph_entered / subgraph_exited / template_exported.
+ *
+ * Cycle 5.5 note: these 4 new kinds carry FULL payload_schemas (the
+ * existing 6 ship with the same structured schemas but the catalog table
+ * captured them as {} during initial registration — schema_version bump
+ * is the documented path to refresh them; deferred to a backfill cycle).
  */
 
 export interface AgenticStudioKind {
@@ -67,6 +74,41 @@ export const AGENTIC_STUDIO_KINDS: AgenticStudioKind[] = [
       edge_source: { type: "string", required: true },
       edge_target: { type: "string", required: true },
       edge_type: { type: "string", required: true },
+    },
+  },
+  // ── Cycle 5.5 additions — template lifecycle (kg-factory/1.0 format) ──
+  {
+    kind: "agentic_studio.template_opened",
+    schema_version: "1.0",
+    payload_schema: {
+      template_path: { type: "string", required: true },
+      template_kind: { type: "string", required: true },
+    },
+  },
+  {
+    kind: "agentic_studio.subgraph_entered",
+    schema_version: "1.0",
+    payload_schema: {
+      from_template: { type: "string", required: true },
+      into_ref: { type: "string", required: true },
+      depth: { type: "number", required: true },
+    },
+  },
+  {
+    kind: "agentic_studio.subgraph_exited",
+    schema_version: "1.0",
+    payload_schema: {
+      back_to_template: { type: "string", required: true },
+      depth: { type: "number", required: true },
+    },
+  },
+  {
+    kind: "agentic_studio.template_exported",
+    schema_version: "1.0",
+    payload_schema: {
+      template_path: { type: "string", required: true },
+      target_path: { type: "string", required: true },
+      dirty: { type: "boolean", required: true },
     },
   },
 ]
