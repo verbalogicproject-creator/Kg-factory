@@ -7,13 +7,16 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "check-schema": "npx tsx ../modules/agentic-studio/src/agent-md/schema-sync-check.ts"
   },
   "dependencies": {
     "@xyflow/react": "^12.11.0",
+    "ajv": "^8.20.0",
     "lucide-react": "^1.17.0",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
+    "yaml": "^2.9.0",
     "zustand": "^5.0.14"
   },
   "devDependencies": {

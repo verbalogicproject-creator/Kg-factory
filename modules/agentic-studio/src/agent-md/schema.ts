@@ -10,8 +10,12 @@
  *      shape but live in different consumption surfaces.
  *
  * If the two ever drift, the JSON in docs/architecture is the canonical
- * spec; this TS module is the runtime mirror. parse.ts loads the canonical
- * JSON at build time via Vite's `?raw` import to assert they match.
+ * spec; this TS module is the runtime mirror.
+ *
+ * Drift gate (T07): `npm run check-schema` (in hub/) deep-equals the two and
+ * exits non-zero on mismatch. Wire into pre-commit / build pipeline when the
+ * known T07.1 drift (default values + descriptions + $defs/TypeSpecificFields
+ * allOf rule) is ported from canonical to this file.
  */
 
 import Ajv2020 from 'ajv/dist/2020.js';
