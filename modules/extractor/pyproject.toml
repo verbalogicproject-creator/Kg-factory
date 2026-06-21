@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kg-factory-extractor"
+version = "0.1.0"
+description = "Declarum substrate extractor — re-records pure-declared events from existing artifacts (markdown, YAML, git log, allowlisted transcripts)."
+requires-python = ">=3.10"
+authors = [{ name = "Eyal Nof" }]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["core*", "studios*"]

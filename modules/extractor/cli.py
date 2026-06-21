@@ -1,0 +1,76 @@
+"""Extractor CLI — single entrypoint for register / stats / run.
+
+Run:
+    cd ~/kg-factory/modules/extractor
+    python cli.py register
+    python cli.py stats
+    python cli.py run                   # Stages B-E (not yet implemented)
+    python cli.py run --studio=plan     # one studio
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+# Make extractor's flat layout importable without pip install.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import config
+from core import state
+
+
+STUDIO_IDS = ("git", "plan", "handoff", "transcript")
+
+
+def cmd_register(args: argparse.Namespace) -> int:
+    """Delegate to register_all_kinds.main() so logic lives in one place."""
+    from register_all_kinds import main
+    return main()
+
+
+def cmd_stats(args: argparse.Namespace) -> int:
+    summary = state.stats(config.EXTRACTOR_STATE_DB)
+    if not summary:
+        print(f"State DB {config.EXTRACTOR_STATE_DB} is empty or missing — run `register` then a `run` first.")
+        return 0
+    print(f"Extractor state ({config.EXTRACTOR_STATE_DB}):")
+    for studio, counts in sorted(summary.items()):
+        print(f"  {studio:12s}  files={counts['files']:4d}  events_emitted={counts['events']:6d}")
+    return 0
+
+
+def cmd_run(args: argparse.Namespace) -> int:
+    studios = [args.studio] if args.studio else list(STUDIO_IDS)
+    print(f"[run] requested studios: {studios}")
+    print("[run] Stages B-E parsers not yet implemented — Stage A scaffolding only in this commit.")
+    print("[run] To add a studio's parser, implement studios/<id>/{parser,extractor}.py and dispatch here.")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="extractor", description="Declarum substrate extractor.")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("register", help="Stage A: register 4 studios + 11 kinds in the catalog.")
+    sub.add_parser("stats", help="Show extractor state DB summary.")
+
+    runp = sub.add_parser("run", help="Run extraction (Stages B-E).")
+    runp.add_argument(
+        "--studio",
+        choices=STUDIO_IDS,
+        default=None,
+        help="Restrict to a single studio. Default: all 4.",
+    )
+    return p
+
+
+def main() -> int:
+    parser = build_parser()
+    args = parser.parse_args()
+    dispatch = {"register": cmd_register, "stats": cmd_stats, "run": cmd_run}
+    return dispatch[args.cmd](args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
