@@ -250,6 +250,23 @@ export function AgenticStudio({
       if (navStack.length === 0) return
       const top = navStack[navStack.length - 1]
       const resolved = resolveRefPath(top.path, ref)
+
+      // T01 (cross-file cycle guard) — refuse to push if resolved path is
+      // already in navStack. Without this, A.md→B.md→A.md drills infinitely
+      // until WebView OOM. 4-of-5 council agents converged on this fix.
+      if (navStack.some((f) => f.path === resolved)) {
+        const cyclePath = [...navStack.map((f) => f.path), resolved]
+        const basenames = cyclePath.map((p) => p.split("/").pop() ?? p)
+        void emitterRef.current?.emit("agentic_studio.drill_cycle_blocked", {
+          cycle_path: cyclePath,
+          blocked_at: resolved,
+        })
+        setTemplateError(
+          `cycle detected: drill into ${ref} would close a loop (${basenames.join(" → ")})`,
+        )
+        return
+      }
+
       try {
         const parsed = await loadTemplate(resolved)
         const newFrame: NavFrame = {

@@ -111,6 +111,17 @@ export const AGENTIC_STUDIO_KINDS: AgenticStudioKind[] = [
       dirty: { type: "boolean", required: true },
     },
   },
+  // ── recursive-graph v0.1.1 T01 — cross-file cycle guard ──
+  // Emitted when drillInto() detects that the resolved ref path is
+  // already in the current navStack. Prevents WebView-OOM infinite-drill.
+  {
+    kind: "agentic_studio.drill_cycle_blocked",
+    schema_version: "1.0",
+    payload_schema: {
+      cycle_path: { type: "list", required: true },
+      blocked_at: { type: "string", required: true },
+    },
+  },
 ]
 
 export const manifest = {
