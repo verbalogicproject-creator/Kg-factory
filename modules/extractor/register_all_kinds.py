@@ -24,6 +24,7 @@ from studios.git.manifest import STUDIO_ID as GIT_STUDIO, GIT_KINDS
 from studios.plan.manifest import STUDIO_ID as PLAN_STUDIO, PLAN_KINDS
 from studios.handoff.manifest import STUDIO_ID as HANDOFF_STUDIO, HANDOFF_KINDS
 from studios.transcript.manifest import STUDIO_ID as TRANSCRIPT_STUDIO, TRANSCRIPT_KINDS
+from studios.hybrid.manifest import STUDIO_ID as HYBRID_STUDIO, HYBRID_KINDS
 
 
 STUDIOS = [
@@ -31,6 +32,7 @@ STUDIOS = [
     (PLAN_STUDIO,       "Extractor: plan markdown",          PLAN_KINDS),
     (HANDOFF_STUDIO,    "Extractor: handoff markdown + YAML", HANDOFF_KINDS),
     (TRANSCRIPT_STUDIO, "Extractor: Claude Code transcripts (allowlisted)", TRANSCRIPT_KINDS),
+    (HYBRID_STUDIO,     "Extractor: hybrid-md-yaml docs (per methodology v1.0)", HYBRID_KINDS),
 ]
 
 
