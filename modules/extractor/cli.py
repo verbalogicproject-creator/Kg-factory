@@ -53,8 +53,18 @@ def cmd_run(args: argparse.Namespace) -> int:
             print(f"=== plan ===")
             dispatched["plan"] = plan_run(dry_run=args.dry_run, limit_files=args.limit_files)
             print()
+        elif sid == "handoff":
+            from studios.handoff.extractor import run as handoff_run
+            print(f"=== handoff ===")
+            dispatched["handoff"] = handoff_run(dry_run=args.dry_run, limit_files=args.limit_files)
+            print()
+        elif sid == "git":
+            from studios.git.extractor import run as git_run
+            print(f"=== git ===")
+            dispatched["git"] = git_run(dry_run=args.dry_run, limit_files=args.limit_files)
+            print()
         else:
-            print(f"[{sid}] parser not yet implemented (Stages C-E pending)")
+            print(f"[{sid}] parser not yet implemented (Stage E pending)")
             print()
 
     print("[run] summary:")
