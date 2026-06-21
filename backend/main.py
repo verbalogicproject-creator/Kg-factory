@@ -928,7 +928,24 @@ async def write_agentic_template_file(request: TemplateWriteRequest):
 
     # Ensure parent dir exists for new-path exports.
     candidate.parent.mkdir(parents=True, exist_ok=True)
-    candidate.write_text(request.text, encoding="utf-8")
+
+    # T06 — atomic write via temp + replace. Prevents partial-file corruption
+    # if Android's Phantom Process Killer (or any SIGKILL) terminates the
+    # backend mid-write. Path.replace() is atomic on POSIX same-fs (Bionic
+    # confirmed). Orphan .tmp files from interrupted writes are overwritten
+    # on next successful invocation (write_text truncates).
+    tmp_path = candidate.parent / (candidate.name + ".tmp")
+    try:
+        tmp_path.write_text(request.text, encoding="utf-8")
+        tmp_path.replace(candidate)
+    except Exception:
+        # Best-effort cleanup if temp landed but replace failed
+        try:
+            if tmp_path.exists():
+                tmp_path.unlink()
+        except Exception:
+            pass
+        raise
 
     # Emit the SAG event. Target path is the same as the source path here
     # because we always write to the requested path (no rename). dirty
