@@ -1,0 +1,355 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kg-factory.local/schemas/agent-md-format-1.0.json",
+  "title": ".agent.md frontmatter schema",
+  "description": "Schema for the YAML frontmatter of an Atlas .agent.md / .skill.md / .workflow.md / .tool.md / .rag.md / .permissions.md / .persona.md file. The markdown body after the frontmatter is the system prompt content and is not validated by this schema. Layer 1 (the required fields) is intentionally aligned with Google's Open Knowledge Format (OKF) v0.1 — same `type`, `title`, `description`, `tags`, `resource`, `timestamp` semantics — so files validate as OKF-readable while carrying our `graph` extension under unknown-field tolerance.",
+  "type": "object",
+  "required": ["name", "description", "type", "graph_format", "graph"],
+  "additionalProperties": true,
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Stable identifier used by Claude Code to address the agent/skill/etc. Slug-shaped (lowercase, hyphens). REQUIRED — Claude Code reads this; OKF tooling will see it as a non-standard field and ignore it."
+    },
+    "type": {
+      "enum": ["agent", "skill", "workflow", "tool", "rag", "permissions", "persona"],
+      "description": "OKF-aligned: what this file represents. Determines filename suffix convention and editor rendering. (Renamed from `kind` in v1.0 for OKF compatibility — the OKF field is `type`.)"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "description": "One-paragraph description of when to use this artifact. Required by both Claude Code and OKF."
+    },
+    "title": {
+      "type": "string",
+      "description": "OKF human-readable title (often a Title-Cased version of `name`). Optional — falls back to `name` if absent."
+    },
+    "tags": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "OKF tags. Free-form labels for catalog navigation."
+    },
+    "resource": {
+      "type": "string",
+      "description": "OKF resource URI — optional pointer to a canonical source (e.g. upstream skill, related doc). Distinct from graph-node ref polymorphism."
+    },
+    "timestamp": {
+      "type": "string",
+      "description": "OKF timestamp — ISO 8601, when this artifact was authored or last meaningfully changed. Optional."
+    },
+    "tools": {
+      "oneOf": [
+        { "type": "string" },
+        { "type": "array", "items": { "type": "string" } }
+      ],
+      "description": "Comma-separated string or array of Claude Code tool names."
+    },
+    "model": {
+      "type": "string",
+      "description": "Claude Code tier shorthand (e.g. haiku, sonnet, opus). The richer model spec lives in a graph node of type 'model'."
+    },
+    "color": {
+      "type": "string",
+      "description": "UI color hint (NLKE-cascade convention)."
+    },
+    "effort": {
+      "enum": ["minimal", "low", "medium", "high"],
+      "description": "Reasoning depth tuning."
+    },
+    "skills": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "List of skill IDs (NLKE-cascade convention; declarative imports)."
+    },
+    "graph_format": {
+      "type": "string",
+      "pattern": "^kg-factory/1\\.[0-9]+$",
+      "description": "Format version. Editor refuses formats it doesn't know."
+    },
+    "graph": {
+      "$ref": "#/$defs/Graph"
+    }
+  },
+
+  "$defs": {
+
+    "Graph": {
+      "type": "object",
+      "required": ["nodes", "edges"],
+      "additionalProperties": false,
+      "properties": {
+        "layout": {
+          "enum": ["dagre-LR", "dagre-TB", "force", "manual"],
+          "default": "dagre-LR"
+        },
+        "nodes": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/Node" },
+          "description": "Set of typed primitive nodes. ids must be unique within a graph."
+        },
+        "edges": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/Edge" },
+          "description": "Set of edges between nodes. from/to must reference existing node ids. Must form a DAG (no cycles)."
+        }
+      }
+    },
+
+    "Node": {
+      "type": "object",
+      "required": ["id", "type"],
+      "additionalProperties": true,
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "$ref": "#/$defs/PrimitiveType" },
+        "label": { "type": "string" },
+        "position": {
+          "type": "object",
+          "required": ["x", "y"],
+          "properties": {
+            "x": { "type": "number" },
+            "y": { "type": "number" }
+          }
+        },
+        "anchor": {
+          "type": "string",
+          "pattern": "^#[a-zA-Z0-9_\\-]+$",
+          "description": "Link to a {#id} marker in the markdown body."
+        },
+        "ref": { "$ref": "#/$defs/Ref" }
+      },
+      "allOf": [
+        { "$ref": "#/$defs/TypeSpecificFields" }
+      ]
+    },
+
+    "PrimitiveType": {
+      "enum": [
+        "system-prompt",
+        "custom-instructions",
+        "skill",
+        "workflow",
+        "model",
+        "tool-set",
+        "tool",
+        "rag",
+        "memory",
+        "permissions",
+        "trigger",
+        "output-sink",
+        "validator",
+        "hard-gate",
+        "subagent-dispatch",
+        "review-gate",
+        "effort",
+        "cost-ceiling"
+      ]
+    },
+
+    "Ref": {
+      "type": "string",
+      "description": "Polymorphic reference: file path (./ or ../ relative), directory path, or scheme://uri.",
+      "anyOf": [
+        { "pattern": "^(\\.\\./|\\./)[\\w\\-./]+\\.(agent|skill|workflow|tool|rag|permissions|persona)\\.md$" },
+        { "pattern": "^(\\.\\./|\\./)[\\w\\-./]+/$" },
+        { "pattern": "^(mcp|https?|gguf|file)://" }
+      ]
+    },
+
+    "Edge": {
+      "type": "object",
+      "required": ["from", "to"],
+      "additionalProperties": false,
+      "properties": {
+        "from": { "type": "string" },
+        "to": { "type": "string" },
+        "kind": {
+          "enum": [
+            "equips",
+            "gates",
+            "configures",
+            "pre-condition",
+            "post-condition",
+            "dispatches-to",
+            "produces",
+            "consumes",
+            "references"
+          ]
+        },
+        "label": { "type": "string" },
+        "animated": { "type": "boolean", "default": false }
+      }
+    },
+
+    "TypeSpecificFields": {
+      "description": "Conditional fields per primitive type. Validation is per-type via the if/then/else clauses below.",
+      "oneOf": [
+        {
+          "if":   { "properties": { "type": { "const": "system-prompt" } }, "required": ["type"] },
+          "then": { "properties": { "type": { "const": "system-prompt" } }, "required": [] }
+        },
+        {
+          "if":   { "properties": { "type": { "const": "custom-instructions" } }, "required": ["type"] },
+          "then": {}
+        },
+        {
+          "if":   { "properties": { "type": { "const": "skill" } }, "required": ["type"] },
+          "then": {}
+        },
+        {
+          "if":   { "properties": { "type": { "const": "workflow" } }, "required": ["type"] },
+          "then": {}
+        },
+        {
+          "if":   { "properties": { "type": { "const": "model" } }, "required": ["type"] },
+          "then": {
+            "required": ["tier"],
+            "properties": {
+              "tier": {
+                "enum": ["haiku", "sonnet", "opus", "gemini-flash", "gemini-pro", "webllm", "gguf"]
+              },
+              "effort": { "enum": ["minimal", "low", "medium", "high"] },
+              "cost_ceiling_usd": { "type": "number", "minimum": 0 }
+            }
+          }
+        },
+        {
+          "if":   { "properties": { "type": { "const": "tool-set" } }, "required": ["type"] },
+          "then": {
+            "required": ["tools"],
+            "properties": {
+              "tools": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+            }
+          }
+        },
+        {
+          "if":   { "properties": { "type": { "const": "tool" } }, "required": ["type"] },
+          "then": {
+            "required": ["tool"],
+            "properties": {
+              "tool": { "type": "string" },
+              "config": { "type": "object" }
+            }
+          }
+        },
+        {
+          "if":   { "properties": { "type": { "const": "rag" } }, "required": ["type"] },
+          "then": {
+            "properties": {
+              "collection": { "type": "string" },
+              "retrieval_strategy": { "enum": ["hybrid", "cosine", "bm25"] },
+              "budget_tokens": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "if":   { "properties": { "type": { "const": "memory" } }, "required": ["type"] },
+          "then": {
+            "properties": {
+              "store": { "enum": ["ephemeral", "persistent"] },
+              "key": { "type": "string" }
+            }
+          }
+        },
+        {
+          "if":   { "properties": { "type": { "const": "permissions" } }, "required": ["type"] },
+          "then": {
+            "properties": {
+              "allow_paths": { "type": "array", "items": { "type": "string" } },
+              "deny_paths": { "type": "array", "items": { "type": "string" } },
+              "allow_tools": { "type": "array", "items": { "type": "string" } },
+              "allow_hosts": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        },
+        {
+          "if":   { "properties": { "type": { "const": "trigger" } }, "required": ["type"] },
+          "then": {
+            "required": ["mode"],
+            "properties": {
+              "mode": { "enum": ["manual", "cron", "webhook", "sag-event-subscription"] },
+              "cron": { "type": "string" },
+              "subscription_kind": { "type": "string" },
+              "webhook_url": { "type": "string" }
+            }
+          }
+        },
+        {
+          "if":   { "properties": { "type": { "const": "output-sink" } }, "required": ["type"] },
+          "then": {
+            "required": ["target"],
+            "properties": {
+              "target": { "enum": ["file", "rag-db", "sag-event", "notification"] },
+              "path": { "type": "string" },
+              "collection": { "type": "string" },
+              "kind": { "type": "string" },
+              "channel": { "type": "string" }
+            }
+          }
+        },
+        {
+          "if":   { "properties": { "type": { "const": "validator" } }, "required": ["type"] },
+          "then": {
+            "required": ["runs"],
+            "properties": {
+              "command": { "type": "string" },
+              "runs": { "enum": ["pre-action", "post-action"] },
+              "blocking": { "type": "boolean", "default": true }
+            }
+          }
+        },
+        {
+          "if":   { "properties": { "type": { "const": "hard-gate" } }, "required": ["type"] },
+          "then": {
+            "required": ["condition"],
+            "properties": {
+              "condition": { "type": "string" },
+              "blocks_downstream": { "type": "boolean", "default": true }
+            }
+          }
+        },
+        {
+          "if":   { "properties": { "type": { "const": "subagent-dispatch" } }, "required": ["type"] },
+          "then": {
+            "required": ["role"],
+            "properties": {
+              "role": { "type": "string" },
+              "model_tier": { "type": "string" },
+              "max_concurrent": { "type": "integer", "minimum": 1 },
+              "scope": { "enum": ["fresh-context", "inherited"] }
+            }
+          }
+        },
+        {
+          "if":   { "properties": { "type": { "const": "review-gate" } }, "required": ["type"] },
+          "then": {
+            "properties": {
+              "reviewers": { "type": "array", "items": { "type": "string" } },
+              "severity_thresholds": { "type": "object" }
+            }
+          }
+        },
+        {
+          "if":   { "properties": { "type": { "const": "effort" } }, "required": ["type"] },
+          "then": {
+            "required": ["level"],
+            "properties": {
+              "level": { "enum": ["minimal", "low", "medium", "high"] }
+            }
+          }
+        },
+        {
+          "if":   { "properties": { "type": { "const": "cost-ceiling" } }, "required": ["type"] },
+          "then": {
+            "required": ["usd", "scope"],
+            "properties": {
+              "usd": { "type": "number", "minimum": 0 },
+              "scope": { "enum": ["per-call", "per-graph", "per-session"] }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
