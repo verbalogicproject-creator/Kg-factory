@@ -779,6 +779,187 @@ async def get_agentic_workflow_graph(workflow_id: str):
         raise HTTPException(status_code=500, detail=f"Workflow graph projection failed: {str(e)}")
 
 
+# ── Cycle 5.5 — .agent.md template + library file serving ──────────────
+# Two endpoints to keep file I/O behind the API (same posture as workflows):
+#   GET /api/agentic/templates       → list day-one templates + library entries
+#   GET /api/agentic/templates/file  → read raw text of a known-safe path
+# The FE parses the returned text using modules/agentic-studio/src/agent-md/
+# (TypeScript parser). Backend does NOT parse — keeps one TS source of truth.
+
+_AGENTIC_STUDIO_DIR = Path(__file__).resolve().parent.parent / "modules" / "agentic-studio"
+_TEMPLATES_DIR = _AGENTIC_STUDIO_DIR / "templates"
+_LIBRARY_DIR = _AGENTIC_STUDIO_DIR / "library"
+
+
+def _safe_template_path(rel_path: str) -> Path:
+    """Resolve a relative path under templates/ or library/.
+    Rejects anything that escapes the agentic-studio dir via ../ traversal.
+    """
+    candidate = (_AGENTIC_STUDIO_DIR / rel_path).resolve()
+    try:
+        candidate.relative_to(_AGENTIC_STUDIO_DIR.resolve())
+    except ValueError:
+        raise HTTPException(status_code=400, detail=f"path escapes agentic-studio: {rel_path}")
+    if not candidate.exists() or not candidate.is_file():
+        raise HTTPException(status_code=404, detail=f"not found: {rel_path}")
+    if not candidate.suffix == ".md":
+        raise HTTPException(status_code=400, detail=f"not a markdown file: {rel_path}")
+    return candidate
+
+
+@app.get("/api/agentic/templates")
+async def list_agentic_templates():
+    """List .agent.md templates + library .skill.md / .rag.md / etc. entries.
+
+    Returns:
+      {
+        "templates": [
+          {"id": "code-implementer", "path": "templates/code-implementer.agent.md",
+           "type": "agent", "name": "code-implementer", "description": "...", "color": "orange"},
+          ...
+        ],
+        "library": [{"id": "tdd-enforcer", "path": "library/skills/tdd-enforcer.skill.md", ...}, ...]
+      }
+
+    Light parse only (frontmatter scan for name/type/description/color).
+    Full parse is the FE's job (single TS implementation; backend doesn't fork it).
+    """
+    import re
+    def _scan(path: Path) -> Dict[str, Any]:
+        try:
+            text = path.read_text(encoding="utf-8")
+        except Exception:
+            return {}
+        # Very light frontmatter scan — extracts `name`, `type`, `description`, `color`.
+        # NOT a full YAML parser; just enough for the picker. FE re-parses on load.
+        m = re.match(r"^---\s*\n(.*?)\n---\s*\n", text, re.DOTALL)
+        if not m:
+            return {}
+        fm = m.group(1)
+        out: Dict[str, Any] = {}
+        for field in ("name", "type", "description", "color", "model"):
+            mm = re.search(rf"^{field}:\s*(.+)$", fm, re.MULTILINE)
+            if mm:
+                out[field] = mm.group(1).strip().strip('"').strip("'")
+        return out
+
+    def _gather(root: Path) -> List[Dict[str, Any]]:
+        if not root.exists():
+            return []
+        items: List[Dict[str, Any]] = []
+        for p in sorted(root.rglob("*.md")):
+            meta = _scan(p)
+            rel = p.relative_to(_AGENTIC_STUDIO_DIR).as_posix()
+            items.append({
+                "id": meta.get("name") or p.stem.split(".")[0],
+                "path": rel,
+                **meta,
+            })
+        return items
+
+    return {
+        "templates": _gather(_TEMPLATES_DIR),
+        "library": _gather(_LIBRARY_DIR),
+    }
+
+
+@app.get("/api/agentic/templates/file")
+async def read_agentic_template_file(path: str):
+    """Read raw text of a template or library file. Path is relative to
+    modules/agentic-studio/ (e.g. `templates/code-implementer.agent.md` or
+    `library/skills/tdd-enforcer.skill.md`). Path traversal blocked.
+
+    Returns: {"path": "...", "text": "<raw file content>"}
+    FE parses the text using modules/agentic-studio/src/agent-md/parse.ts.
+    """
+    candidate = _safe_template_path(path)
+    return {
+        "path": path,
+        "text": candidate.read_text(encoding="utf-8"),
+    }
+
+
+class TemplateWriteRequest(BaseModel):
+    """Cycle 5.5 Step 7 — write a .agent.md template back to disk.
+
+    `path` is relative to modules/agentic-studio/ (same shape as the GET
+    endpoint). `text` is the full file contents.
+    """
+    path: str
+    text: str
+    session_id: Optional[str] = None
+
+
+def _safe_template_write_path(rel_path: str) -> Path:
+    """Like _safe_template_path but does NOT require the file to exist.
+    Used by the write endpoint — the file may not exist yet if exporting
+    to a new path. Still rejects path-traversal and non-.md extensions.
+    """
+    candidate = (_AGENTIC_STUDIO_DIR / rel_path).resolve()
+    try:
+        candidate.relative_to(_AGENTIC_STUDIO_DIR.resolve())
+    except ValueError:
+        raise HTTPException(status_code=400, detail=f"path escapes agentic-studio: {rel_path}")
+    if candidate.suffix != ".md":
+        raise HTTPException(status_code=400, detail=f"not a markdown file: {rel_path}")
+    return candidate
+
+
+@app.post("/api/agentic/templates/file")
+async def write_agentic_template_file(request: TemplateWriteRequest):
+    """Cycle 5.5 Step 7 — write raw text back to a template path.
+
+    Computes the dirty flag (true if the new bytes differ from existing
+    bytes, or if the file did not exist). Emits
+    `agentic_studio.template_exported` to SAG with payload
+    `{template_path, target_path, dirty}` per the studio's declared
+    catalog (modules/agentic-studio/src/sag-adapter/manifest.ts).
+
+    Path safety: file must be under modules/agentic-studio/ and have a
+    .md extension. No traversal.
+
+    Returns: {"ok": true, "path": str, "bytes_written": int, "dirty": bool}.
+    """
+    candidate = _safe_template_write_path(request.path)
+    dirty = True
+    if candidate.exists() and candidate.is_file():
+        existing = candidate.read_text(encoding="utf-8")
+        dirty = existing != request.text
+
+    # Ensure parent dir exists for new-path exports.
+    candidate.parent.mkdir(parents=True, exist_ok=True)
+    candidate.write_text(request.text, encoding="utf-8")
+
+    # Emit the SAG event. Target path is the same as the source path here
+    # because we always write to the requested path (no rename). dirty
+    # carries whether the file actually changed; round-trip exports of an
+    # unedited template will land with dirty=false.
+    try:
+        sag.record_event(
+            DATABASE_PATH,
+            kind="agentic_studio.template_exported",
+            session_id=request.session_id or "agentic-studio",
+            caller_id="backend.agentic-studio",
+            payload={
+                "template_path": request.path,
+                "target_path": request.path,
+                "dirty": dirty,
+            },
+            owner_namespace="agentic_studio",
+        )
+    except Exception as e:
+        # SAG emission failure is non-fatal — the write itself succeeded.
+        # Log so it's debuggable; do not raise.
+        print(f"[template_exported] SAG emission failed: {e}", flush=True)
+
+    return {
+        "ok": True,
+        "path": request.path,
+        "bytes_written": len(request.text.encode("utf-8")),
+        "dirty": dirty,
+    }
+
+
 @app.post("/api/rag/projects/import/cookbook")
 async def import_cookbook_rag_project():
     """Import OpenAI Cookbook bundle sources/config into a KG Factory project."""
