@@ -28,6 +28,12 @@ const FRONTMATTER_DELIM = /^---\s*$/;
 const MERMAID_BLOCK_RE =
   /\n(?:## Graph[^\n]*\n+)?```mermaid\n([\s\S]*?)\n```\s*$/;
 
+// T05 — hard cap on node count to prevent O(N²) blowup in cycle detection +
+// to reject adversarial / malformed templates before they hit any parser
+// pathology. 200 is well above any realistic agent graph (formalization §2
+// caps practical width at ~50, depth at ~5; total ≤ 250 across all sub-graphs).
+const MAX_NODES = 200;
+
 /** Split file text into {frontmatter_text, body_text}. */
 function splitFrontmatter(text: string): { yaml: string; body: string } {
   const lines = text.split('\n');
@@ -73,6 +79,17 @@ function validateGraphIntegrity(fm: Frontmatter): void {
   const nodes = fm.graph.nodes ?? [];
   const edges = fm.graph.edges ?? [];
 
+  // T05 — node count cap. Reject pathological / adversarial templates before
+  // they reach the cycle detector (which used to be O(N²) memory via path-
+  // array copy + risked V8 stack overflow on chains > ~8000 nodes).
+  if (nodes.length > MAX_NODES) {
+    throw new AgentMdParseError(
+      `graph.nodes`,
+      null,
+      `too_many_nodes: ${nodes.length} exceeds MAX_NODES (${MAX_NODES})`,
+    );
+  }
+
   // Uniqueness
   const seen = new Set<string>();
   for (const n of nodes) {
@@ -104,36 +121,62 @@ function validateGraphIntegrity(fm: Frontmatter): void {
     }
   }
 
-  // Cycle detection via DFS
+  // T05 — Cycle detection via iterative Kahn's topo-sort.
+  // O(V+E) time, O(V) space, ZERO JS stack frame growth.
+  // Replaces the prior recursive DFS that risked RangeError (stack overflow)
+  // on V8/Hermes WebView for chains > ~8000 nodes AND was O(N²) memory via
+  // `[...path, next]` array copy at each recursion frame. See plan §T05.
   const adj = new Map<string, string[]>();
-  for (const n of nodes) adj.set(n.id, []);
+  const inDegree = new Map<string, number>();
+  for (const n of nodes) {
+    adj.set(n.id, []);
+    inDegree.set(n.id, 0);
+  }
   for (const e of edges) {
     adj.get(e.from)!.push(e.to);
+    inDegree.set(e.to, (inDegree.get(e.to) ?? 0) + 1);
   }
-  const WHITE = 0;
-  const GRAY = 1;
-  const BLACK = 2;
-  const color = new Map<string, number>();
-  for (const id of seen) color.set(id, WHITE);
 
-  function dfs(id: string, path: string[]): void {
-    color.set(id, GRAY);
+  // Seed queue with nodes that have no incoming edges (topo-sort start points)
+  const queue: string[] = [];
+  for (const [id, deg] of inDegree) {
+    if (deg === 0) queue.push(id);
+  }
+
+  let processed = 0;
+  while (queue.length > 0) {
+    const id = queue.shift()!;
+    processed += 1;
     for (const next of adj.get(id) ?? []) {
-      const c = color.get(next);
-      if (c === GRAY) {
-        throw new AgentMdParseError(
-          `graph.edges`,
-          null,
-          `cycle detected: ${[...path, next].join(' -> ')}`,
-        );
-      }
-      if (c === WHITE) dfs(next, [...path, next]);
+      const newDeg = (inDegree.get(next) ?? 0) - 1;
+      inDegree.set(next, newDeg);
+      if (newDeg === 0) queue.push(next);
     }
-    color.set(id, BLACK);
   }
 
-  for (const id of seen) {
-    if (color.get(id) === WHITE) dfs(id, [id]);
+  // If any node wasn't processed, it's stuck in a cycle. Walk forward from
+  // any unprocessed node via residual adj to produce a representative cycle.
+  if (processed < nodes.length) {
+    const start = nodes.find((n) => (inDegree.get(n.id) ?? 0) > 0)!.id;
+    const path: string[] = [start];
+    const onPath = new Set<string>([start]);
+    let cur = start;
+    // Bounded by node count — guaranteed to terminate (revisit or dead-end)
+    while (path.length <= nodes.length) {
+      const next = (adj.get(cur) ?? []).find(
+        (n) => (inDegree.get(n) ?? 0) > 0,
+      );
+      if (next === undefined) break;
+      path.push(next);
+      if (onPath.has(next)) break;
+      onPath.add(next);
+      cur = next;
+    }
+    throw new AgentMdParseError(
+      `graph.edges`,
+      null,
+      `cycle detected: ${path.join(' -> ')}`,
+    );
   }
 }
 
