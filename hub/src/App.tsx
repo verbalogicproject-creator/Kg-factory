@@ -6,6 +6,7 @@ import type { StudioInfo } from './types/nof';
 import type { SAGCatalogEntry } from './types/sag';
 import { useSAGEvents } from './hooks/useSAGEvents';
 import { useSessionReplay } from './hooks/useSessionReplay';
+import { useUIDirectives } from './hooks/useUIDirectives';
 
 // Components
 import { TransportBar } from './components/TransportBar';
@@ -17,6 +18,7 @@ import { PatchBayView } from './components/PatchBayView';
 import { BrowserPane } from './components/BrowserPane';
 import { StudioPane } from './components/StudioPane';
 import { AtlasConsole } from './components/AtlasConsole';
+import { NarrationBanner } from './components/NarrationBanner';
 import { installAtlasErrorCapture } from './lib/atlas-console';
 import { installAriaCoreSmoke } from './lib/aria-core-bootstrap';
 
@@ -109,7 +111,10 @@ export default function App() {
   const [chatInput, setChatInput] = useState('');
 
   // Hooks
-  const { events, isConnected, error: eventsError, refetch } = useSAGEvents(sessionId);
+  const { events, allEvents, isConnected, error: eventsError, refetch } = useSAGEvents(sessionId);
+  // Cycle 5.5 — SAG-driven dogfood. allEvents (not session-filtered) feeds
+  // the directive listener; UI directives are session-agnostic by design.
+  useUIDirectives(allEvents);
   const {
     replayState,
     isLiveMode,
@@ -216,6 +221,10 @@ export default function App() {
 
   return (
     <div className="app-container">
+      {/* Cycle 5.5 — SAG-driven narration banner. Fixed-top, fires on
+          meta.ui_directive events with action='narrate'. Used by the
+          SAG dogfood demo at scripts/sag-dogfood-demo.py. */}
+      <NarrationBanner />
       {/* 1. Header */}
       <header className="app-header">
         <div className="app-logo">

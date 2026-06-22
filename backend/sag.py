@@ -78,6 +78,22 @@ _BOOTSTRAP_CATALOG: List[Tuple[str, str, Dict, Optional[Dict], Optional[Dict]]] 
         None,
         None,
     ),
+    # Cycle 5.5 — UI directive (control plane). Emitting one of these
+    # tells the Hub to perform a UI action (switch tab, load template,
+    # drill into a sub-graph, show a banner). The SAG-driven dogfood
+    # demo at scripts/sag-dogfood-demo.py uses this to pilot the Hub
+    # from the command line — proving the substrate is bidirectional
+    # (events both observe and direct).
+    (
+        "meta.ui_directive",
+        "1.0",
+        {
+            "action": {"type": "string", "required": True},
+            "params": {"type": "object", "required": False},
+        },
+        None,
+        None,
+    ),
     # SAG lifecycle (§8.5).
     ("sag.studio_registered", "1.0", {"studio_id": {"type": "string", "required": True}}, None, None),
     ("sag.studio_registration_failed", "1.0", {"studio_id": {"type": "string", "required": True}, "reason": {"type": "string", "required": True}}, None, None),
@@ -167,6 +183,158 @@ def _validate_kind_for_emit(kind: str, owner_namespace: Optional[str]) -> None:
             )
         if namespace in RESERVED_NAMESPACES:
             raise ValueError(f"namespace {namespace!r} is reserved (sag.*, meta.*)")
+
+
+# ─── Cycle 5.5: payload-schema enforcement (opt-in via non-empty schema) ──
+# Legacy kinds registered with `{}` schemas skip validation for backwards
+# compatibility. New kinds (and legacy kinds whose schema_version is bumped)
+# get enforcement. This is the path documented in _BOOTSTRAP_CATALOG's
+# "Schemas are stored as JSON objects but are NOT validated against in v1"
+# comment — that's lifted now for any kind with a populated schema.
+
+
+def _fetch_schema_for_kind(
+    cursor: sqlite3.Cursor, kind: str
+) -> Optional[Dict[str, Any]]:
+    """Look up the payload_schema for a kind from sag_catalog.
+
+    Returns None if the kind is not registered (caller treats as no validation).
+    Returns the schema dict otherwise — may be empty `{}` for legacy kinds.
+    """
+    cursor.execute(
+        "SELECT payload_schema FROM sag_catalog "
+        "WHERE kind = ? AND deprecated_at IS NULL "
+        "ORDER BY registered_at DESC LIMIT 1",
+        (kind,),
+    )
+    row = cursor.fetchone()
+    if row is None:
+        return None
+    try:
+        return json.loads(row[0])
+    except (TypeError, json.JSONDecodeError):
+        return {}
+
+
+def _validate_payload(
+    schema: Dict[str, Any], payload: Dict[str, Any]
+) -> List[Dict[str, Any]]:
+    """Validate payload against a kg-factory/1.0-shape payload_schema.
+
+    Schema shape: {field_name: {type: 'string'|'number'|'boolean'|'list'|'object'|'enum', required: bool, values?: list}}
+    Returns a list of violation dicts (empty list means OK).
+    """
+    violations: List[Dict[str, Any]] = []
+    for field_name, field_def in schema.items():
+        if not isinstance(field_def, dict):
+            continue
+        required = bool(field_def.get("required", False))
+        expected_type = field_def.get("type")
+        if field_name not in payload:
+            if required:
+                violations.append({"field": field_name, "issue": "missing_required"})
+            continue
+        value = payload[field_name]
+        if expected_type == "string":
+            if not isinstance(value, str):
+                violations.append({
+                    "field": field_name, "issue": "expected_string",
+                    "got": type(value).__name__,
+                })
+        elif expected_type == "number":
+            # bool is a subclass of int in Python; exclude it explicitly.
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                violations.append({
+                    "field": field_name, "issue": "expected_number",
+                    "got": type(value).__name__,
+                })
+        elif expected_type == "boolean":
+            if not isinstance(value, bool):
+                violations.append({
+                    "field": field_name, "issue": "expected_boolean",
+                    "got": type(value).__name__,
+                })
+        elif expected_type == "list":
+            if not isinstance(value, list):
+                violations.append({
+                    "field": field_name, "issue": "expected_list",
+                    "got": type(value).__name__,
+                })
+        elif expected_type == "object":
+            if not isinstance(value, dict):
+                violations.append({
+                    "field": field_name, "issue": "expected_object",
+                    "got": type(value).__name__,
+                })
+        elif expected_type == "enum":
+            valid_values = field_def.get("values", [])
+            if value not in valid_values:
+                violations.append({
+                    "field": field_name, "issue": "not_in_enum",
+                    "expected": valid_values, "got": value,
+                })
+    return violations
+
+
+def _record_validation_failure(
+    cursor: sqlite3.Cursor,
+    *,
+    failing_kind: str,
+    failing_payload: Dict[str, Any],
+    violations: List[Dict[str, Any]],
+    session_id: str,
+    caller_id: str,
+    trace_id: Optional[str],
+) -> None:
+    """Record a sag.payload_validation_failed event via direct INSERT —
+    bypasses record_event to prevent recursive validation."""
+    event_id = uuid7()
+    timestamp = _now_utc_iso()
+    if trace_id is None:
+        trace_id = event_id
+    failure_payload = {
+        "failing_kind": failing_kind,
+        "violations": violations,
+    }
+    payload_json = json.dumps(failure_payload)
+    canonical = json.dumps(
+        {"kind": "sag.payload_validation_failed", "payload": failure_payload},
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    content_checksum = hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:32]
+    cursor.execute(
+        "SELECT COALESCE(MAX(sequence), 0) + 1 FROM collaboration_events"
+    )
+    sequence = cursor.fetchone()[0]
+    cursor.execute(
+        """
+        INSERT INTO collaboration_events
+        (event_id, event_type, sequence, schema_version, session_id, timestamp,
+         active_profile, payload, trace_id, studio, source_node, target_node,
+         intent_user, intent_ai, caller_id, source_class, content_checksum)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            event_id,
+            "sag.payload_validation_failed",
+            sequence,
+            "1.0",
+            session_id,
+            timestamp,
+            None,
+            payload_json,
+            trace_id,
+            "sag",
+            None,
+            None,
+            None,
+            None,
+            caller_id,
+            "studio_event",
+            content_checksum,
+        ),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -496,6 +664,29 @@ def record_event(
     conn = sqlite3.connect(db_path)
     cursor = conn.cursor()
     try:
+        # Cycle 5.5: opt-in payload validation. Fetch the registered schema
+        # for this kind. Empty schema (legacy) → skip. Non-empty → enforce.
+        registered_schema = _fetch_schema_for_kind(cursor, kind)
+        if registered_schema:  # truthy means non-empty dict
+            violations = _validate_payload(registered_schema, payload or {})
+            if violations:
+                _record_validation_failure(
+                    cursor,
+                    failing_kind=kind,
+                    failing_payload=payload or {},
+                    violations=violations,
+                    session_id=session_id,
+                    caller_id=caller_id,
+                    trace_id=trace_id,
+                )
+                conn.commit()
+                raise ValueError(
+                    f"payload validation failed for {kind}: "
+                    + "; ".join(
+                        f"{v['field']}({v['issue']})" for v in violations
+                    )
+                )
+
         cursor.execute(
             "SELECT COALESCE(MAX(sequence), 0) + 1 FROM collaboration_events"
         )
