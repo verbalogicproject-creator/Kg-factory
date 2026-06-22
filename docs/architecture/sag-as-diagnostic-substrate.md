@@ -1,20 +1,24 @@
-<!-- last-verified: 2026-06-16 -->
+<!-- last-verified: 2026-06-16 (revision 2 — adds Loop 4 + lifts "no stack traces" limit) -->
 > Parent: [docs/architecture/README.md](README.md)
 
 # SAG as a Diagnostic Substrate
 
 ```yaml
 ai_card:
-  id: sag-as-diagnostic-substrate.v1
+  id: sag-as-diagnostic-substrate.v2
   kind: architectural-pattern-doc
   status: live
+  revision_history:
+    - v1 (2026-06-16 06:53): observation captured after Loops 1-3 resolved via substrate.
+    - v2 (2026-06-16 12:xx): adds Loop 4 (three-round render-loop closure using captured stacks); lifts the "no React stack traces" limit; cross-references the comprehensive-error-cycle completion report.
   related:
     - docs/plans/sag-verification-report-2026-06-16.md
+    - docs/plans/comprehensive-error-cycle-completion-2026-06-16.md
     - scripts/sag-verify.py
     - hub/src/components/AtlasConsole.tsx
     - hub/src/lib/atlas-console.ts
     - backend/sag.py
-  observation_origin: 2026-06-16 build session — user named the pattern after watching three live debug loops resolve entirely through the substrate.
+  observation_origin: 2026-06-16 build session — user named the pattern after watching three live debug loops resolve entirely through the substrate. Revision 2 adds the follow-up cycle where the substrate's own gaps were named and closed.
 ```
 
 ## Thesis
@@ -87,7 +91,32 @@ The patterns surfaced because three different bugs were diagnosed end-to-end thr
 - Dedup means 11 invocations collapse to one row with `occurrences: 11`. The signal stays loud; the noise stays quiet.
 - `studio_id` is empty because the error didn't fire inside one of the studio's `sag-router` try/catch wrappers. That's diagnostic in itself: render loops aren't in command-dispatch paths.
 
-**Open work:** Loop 3's root cause needs the actual React stack trace (the `stack_trace` field in `sag_errors_dedup` was empty for these console-captured errors — to fix the capture later). But the substrate already told us **which class of bug** it is (component-render, not dispatch) and **how often it's firing**, without anyone opening DevTools.
+**Resolved in Loop 4 below.** At the time this doc was first written, the `stack_trace` field was empty for `console.error`-routed warnings because React passes the message as a bare string, not as an `Error`. The follow-up cycle closes that gap.
+
+### Loop 4 — three-round render-loop closure (the substrate's gap was the diagnostic)
+
+**Symptom (Atlas Console surface):** the Loop 3 row kept ticking. With bare messages and empty stacks, "where" was unanswerable.
+
+**The cycle this kicked off:** the user asked for "more comprehensive error logging and handling." The substrate's *own* gap had become visible, and the fix was to make the substrate carry enough that diagnosis could happen *from inside it*, on Android, with no DevTools.
+
+**What was added (see [comprehensive-error-cycle-completion-2026-06-16.md](../plans/comprehensive-error-cycle-completion-2026-06-16.md) for the full table):**
+
+1. **Captured stack** — `new Error('(captured)').stack` inside the `console.error` wrapper so even bare-string React warnings get a JS stack pointing at the call site.
+2. **React component stack** — `args[1]` of `console.error` detected via regex and appended with `--- React component stack ---` separator.
+3. **Severity classification** at capture — `warn` / `error` / `fatal` by regex on the message prefix.
+4. **Breadcrumb ring buffer** — last 10 SAG event sequences attached to every error row.
+5. **`meta.error_captured` events** — first occurrence of any error fires as a SAG event so the timeline interleaves errors with user actions.
+6. **Drawer severity badges + filter pills + breadcrumb display in AtlasConsole.**
+
+**Once that landed, the render-loop bug yielded in three rounds, each fix exposing the next layer:**
+
+| Round | Read from row | Fix |
+|---|---|---|
+| 1 | `sag_errors_dedup` id=4 — stack pointed at `setSelection` → `Canvas.tsx` → React Flow. Fresh object literal returned from `useCanvasState` was cascading identity churn through bindings. | Wrap `useCanvasState` return in `useMemo` (commit `74b910f`). |
+| 2 | id=13 fired ×5 post-fix — same stack. `setSelection(ids)` always passed a fresh array to `setSelectedNodeIds`, so even content-identical `[]` triggered a state ref churn. | Functional-reducer guard: `setSelectedNodeIds((current) => same ? current : ids)`. |
+| 3 | id=14 fired ×1 post-fix-2 — same stack. Even when the reducer returns `current` (no re-render), React 19 still tallies the *dispatch* against its "Maximum update depth" detector. | `useRef` mirror of `selectedNodeIds` so `setSelection` short-circuits *before* calling `setSelectedNodeIds`. Zero dispatch when content matches. |
+
+**What the substrate did:** it carried enough that each round was diagnosed from the stored row alone. No DevTools, no source-map round-trip, no live debugger. The substrate had a gap (no React stacks); naming the gap, fixing it, then using the fix to fix three rounds of a real bug — that whole loop is the substrate exercising itself.
 
 ---
 
@@ -161,7 +190,7 @@ Worth documenting so future-you doesn't try to make SAG do something the right s
 - **It doesn't replace a real APM.** No request waterfalls, no flamegraphs, no per-trace propagation. `trace_id` is on events but it's a UUID, not an OpenTelemetry trace context.
 - **It doesn't replace a code-side test suite.** SAG verifies wires are connected; pytest verifies the code along those wires does what it should.
 - **It doesn't help debug pre-session bugs.** Anything that breaks before `installAtlasErrorCapture` runs (e.g. a syntax error in `App.tsx` that prevents React from mounting) lives in the browser DevTools console only.
-- **It doesn't surface React stack traces (yet).** Loop 3 above hit this: `installAtlasErrorCapture` records the message but not the captured stack. Worth fixing.
+- ~~**It doesn't surface React stack traces (yet).**~~ **Resolved 2026-06-16 (Loop 4).** `installAtlasErrorCapture` now synthesizes a JS stack via `new Error('(captured)').stack` for bare-string messages and appends React-19's separate-arg component stack when present.
 
 ---
 

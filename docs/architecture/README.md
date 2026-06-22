@@ -55,6 +55,8 @@ For a focused task:
 - RAG project/source/run lifecycle: [backend/rag-pipeline.md](backend/rag-pipeline.md)
 - Embedding providers and runtime profiles: [backend/embedders.md](backend/embedders.md)
 - Chat/context/WebSocket flow: [backend/collaboration.md](backend/collaboration.md)
+- SAG as a diagnostic substrate: [sag-as-diagnostic-substrate.md](sag-as-diagnostic-substrate.md)
+- `.agent.md` file format (graph + markdown hybrid): [agent-md-format.md](agent-md-format.md) + [schema](agent-md-format.schema.json)
 
 ## Documentation Rules
 
