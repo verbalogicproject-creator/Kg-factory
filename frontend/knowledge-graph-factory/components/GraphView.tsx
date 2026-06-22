@@ -46,17 +46,65 @@ const GraphView: React.FC<GraphViewProps> = ({
   const [savedPositions, setSavedPositions] = useState<Map<string, { x: number; y: number }>>(new Map());
   const [rfInstance, setRfInstance] = useState<ReactFlowInstance | null>(null);
 
+  // Percentile-bounded fit: ignore outlier positions (drag-gesture
+  // accidents on touch screens) when computing the initial viewport.
+  // Falls back to raw fitView if too few nodes have saved positions
+  // — the grid-fallback layout has no outliers to filter.
+  const fitToPercentile = useCallback((instance: ReactFlowInstance) => {
+    const rfNodes = instance.getNodes();
+    if (rfNodes.length < 8) {
+      instance.fitView({ padding: 0.15, duration: 220 });
+      return;
+    }
+    const xs = rfNodes.map((n) => n.position.x).sort((a, b) => a - b);
+    const ys = rfNodes.map((n) => n.position.y).sort((a, b) => a - b);
+    const pick = (arr: number[], p: number) =>
+      arr[Math.min(arr.length - 1, Math.max(0, Math.floor(arr.length * p)))];
+    const minX = pick(xs, 0.05);
+    const maxX = pick(xs, 0.95);
+    const minY = pick(ys, 0.05);
+    const maxY = pick(ys, 0.95);
+    const boxW = Math.max(maxX - minX, 200);
+    const boxH = Math.max(maxY - minY, 200);
+    const vp = (instance as any).viewportInitialized
+      ? document.querySelector('.kg-flow') as HTMLElement | null
+      : null;
+    const W = vp?.clientWidth ?? window.innerWidth;
+    const H = vp?.clientHeight ?? window.innerHeight;
+    const padding = 0.15;
+    const zoom = Math.min(
+      (W * (1 - 2 * padding)) / boxW,
+      (H * (1 - 2 * padding)) / boxH,
+      1.6,
+    );
+    const cx = minX + boxW / 2;
+    const cy = minY + boxH / 2;
+    instance.setViewport(
+      { x: W / 2 - cx * zoom, y: H / 2 - cy * zoom, zoom },
+      { duration: 280 },
+    );
+  }, []);
+
   // Wire React Flow to the kg-canvas-resize event Layout.tsx dispatches
-  // when panels open/close. The event has been firing since Commit 10
-  // (cycle 14) — nothing was listening before, which is why the canvas
-  // appeared crushed against an edge when the inspector opened. fitView
-  // with a small padding leaves room for the panel-tab affordance.
+  // when panels open/close. fitToPercentile (not raw fitView) so a stray
+  // outlier position can't collapse the viewport again.
   useEffect(() => {
     if (!rfInstance) return;
-    const handler = () => rfInstance.fitView({ padding: 0.15, duration: 220 });
+    const handler = () => fitToPercentile(rfInstance);
     window.addEventListener('kg-canvas-resize', handler);
     return () => window.removeEventListener('kg-canvas-resize', handler);
-  }, [rfInstance]);
+  }, [rfInstance, fitToPercentile]);
+
+  // Trigger the percentile fit once after the initial node set lands.
+  // fitView prop on ReactFlow runs on mount with whatever nodes exist
+  // then — usually empty because loading is async. This effect refits
+  // after nodes arrive and ignores outliers.
+  useEffect(() => {
+    if (!rfInstance || nodes.length === 0) return;
+    const t = setTimeout(() => fitToPercentile(rfInstance), 80);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rfInstance, nodes.length]);
 
   // Auto-layout: re-run dagre against the current node+edge set when
   // the user taps Re-layout. dagre ships transitively via @antv/g6 so
@@ -79,15 +127,14 @@ const GraphView: React.FC<GraphViewProps> = ({
         return { ...n, position: { x: x - 80, y: y - 28 } };
       });
       rfInstance!.setNodes(next);
-      // Refit so the new layout fills the viewport.
-      setTimeout(
-        () => rfInstance!.fitView({ padding: 0.18, duration: 320 }),
-        50,
-      );
+      // Refit so the new layout fills the viewport. After dagre, all
+      // positions are well-behaved so percentile-fit and fitView agree,
+      // but using fitToPercentile keeps the call site uniform.
+      setTimeout(() => fitToPercentile(rfInstance!), 50);
     }
     window.addEventListener('kg-auto-layout', handler);
     return () => window.removeEventListener('kg-auto-layout', handler);
-  }, [rfInstance]);
+  }, [rfInstance, fitToPercentile]);
 
   const loadGraph = useCallback(async () => {
     setIsLoading(true);

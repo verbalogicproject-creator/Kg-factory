@@ -5,7 +5,14 @@
  * a hook so consumers (Canvas.tsx, studio.tsx) get one stable shape.
  */
 
-import { useCallback, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
+import {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from 'react';
 import type { Edge, Node } from '@xyflow/react';
 
 export interface CanvasNodeData extends Record<string, unknown> {
@@ -46,6 +53,13 @@ export function useCanvasState(): CanvasState & CanvasActions {
   const [nodes, setNodes] = useState<Node<CanvasNodeData>[]>([]);
   const [edges, setEdges] = useState<Edge[]>([]);
   const [selectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
+  // Track latest selection in a ref so setSelection can short-circuit
+  // *before* calling setState. The functional-reducer guard inside
+  // setSelectedNodeIds avoids re-rendering, but React still counts the
+  // dispatch toward its "Maximum update depth" detector — short-circuiting
+  // here skips the dispatch entirely.
+  const selectedRef = useRef<string[]>(selectedNodeIds);
+  selectedRef.current = selectedNodeIds;
 
   const addNode = useCallback(
     (
@@ -104,6 +118,24 @@ export function useCanvasState(): CanvasState & CanvasActions {
   );
 
   const setSelection = useCallback((ids: string[]) => {
+    // Same-content short-circuit: React Flow's onSelectionChange fires
+    // with a fresh `[]` on mount and after every layout-affecting render.
+    // Compare against the ref BEFORE dispatching — a reducer-level bail
+    // (returning `current` from setSelectedNodeIds) still costs a dispatch,
+    // and React 19 tallies those toward "Maximum update depth exceeded".
+    // Skipping the dispatch entirely is the only way to fully close the
+    // loop on a steady-state empty/identical selection signal.
+    const current = selectedRef.current;
+    if (current.length === ids.length) {
+      let same = true;
+      for (let i = 0; i < ids.length; i += 1) {
+        if (current[i] !== ids[i]) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return;
+    }
     setSelectedNodeIds(ids);
   }, []);
 
