@@ -32,6 +32,7 @@ import agentic_studio
 import sag_profiles
 import sag
 from auth import verify_admin_key, verify_agent_key
+from kg_canvas import router as kg_canvas_router  # Step 2: 8th-namespace canvas REST
 
 # Load environment variables
 load_dotenv()
@@ -84,6 +85,11 @@ collab = CollaborationManager(DATABASE_PATH)
 # can reach it without circular imports.
 app.state.collab = collab
 
+# kg_canvas router — Step 2 of the lazy-coalescing-abelson prototype.
+# Surfaces /api/kg/kinds (kernel graph), /api/kg/kinds/{name}, /api/kg/kinds/{name}/raw,
+# /api/kg/presets, /api/kg/healthz. The frontend's "kg" canvas mode consumes these.
+app.include_router(kg_canvas_router, prefix="/api/kg", tags=["kg-canvas"])
+
 
 # ==================== PYDANTIC MODELS ====================
 
@@ -120,6 +126,41 @@ class ContextUpdate(BaseModel):
 class ChatMessage(BaseModel):
     message: str
     context: Optional[Dict[str, Any]] = None
+
+
+class NLKEMemoryStoreRequest(BaseModel):
+    """M5b (2026-06-28) — store an episode in NLKE memory.
+
+    Called by the M5a hook scripts (PostToolUse / SessionStart / Stop) and
+    by canvas-os's MemoryNode + SessionManager when the user types into a
+    memory node or commits a session checkpoint.
+    """
+    content: str
+    session_id: Optional[str] = None
+    source: str = "canvas_os"
+    speaker: str = "user"
+    metadata: Optional[Dict[str, Any]] = None
+
+
+class NLKEMemoryRecallRequest(BaseModel):
+    """M5b — hybrid-search recall over the memory store."""
+    query: str
+    k: int = 10
+    include_episodes: bool = True
+
+
+class LLMGenerateRequest(BaseModel):
+    """Carrier swap M2 (2026-06-28) — canvas-os AtlasCopilot binds here.
+
+    A future milestone routes this through NLKE-cascade for real provider
+    routing (Anthropic / OpenAI / Gemini / local). For now the handler
+    returns a structured stub so the AtlasCopilot's JSON-action parser
+    still exercises its happy path (e.g. demo flow injecting a 3-node
+    workflow).
+    """
+    prompt: str
+    system_instruction: Optional[str] = None
+    model: Optional[str] = None
 
 
 class MarkMessagesReadRequest(BaseModel):
@@ -1253,6 +1294,265 @@ async def update_context(context: ContextUpdate):
         return updated
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/llm/generate")
+async def llm_generate(body: LLMGenerateRequest):
+    """Carrier swap M2 (2026-06-28) — synchronous LLM-prompt endpoint.
+
+    canvas-os's AtlasCopilot binds here. v0.1 returns a structured stub
+    that exercises AtlasCopilot's JSON-action parser path so the canvas
+    can be steered programmatically even without a real LLM hop. A future
+    milestone routes through ~/NLKE-cascade/ for real provider routing
+    (Anthropic / OpenAI / Gemini / local).
+
+    Stub behavior: if the prompt mentions "test" or "demo", returns a
+    structured JSON-action block that adds 3 nodes + 2 edges. Otherwise
+    returns a friendly canned response. Either way the response shape
+    matches what AtlasCopilot expects: { text: string }.
+    """
+    prompt_lower = body.prompt.lower().strip()
+
+    if "test" in prompt_lower or "demo" in prompt_lower or "build" in prompt_lower:
+        text = (
+            "Acknowledged. Wiring a minimal test workflow onto the canvas.\n\n"
+            "```json\n"
+            "{\n"
+            '  "actions": [\n'
+            '    { "type": "clear_canvas" },\n'
+            '    { "type": "add_node", "id": "n_trig", "nodeType": "trigger",\n'
+            '      "label": "Trigger", "x": 120, "y": 200 },\n'
+            '    { "type": "add_node", "id": "n_agent", "nodeType": "agent",\n'
+            '      "label": "LLM Agent", "x": 420, "y": 200 },\n'
+            '    { "type": "add_node", "id": "n_view", "nodeType": "viewport",\n'
+            '      "label": "Viewport Sink", "x": 720, "y": 200 },\n'
+            '    { "type": "add_edge", "source": "n_trig", "target": "n_agent" },\n'
+            '    { "type": "add_edge", "source": "n_agent", "target": "n_view" }\n'
+            "  ]\n"
+            "}\n"
+            "```"
+        )
+    else:
+        text = (
+            "I'm Atlas, the canvas-os copilot. I'm currently running on the "
+            "kg-factory M2 stub — a real LLM provider router lands in a future "
+            "milestone. Try a prompt with 'test' or 'demo' to see the canvas "
+            "scaffolding flow."
+        )
+
+    return {"text": text, "stub": True, "model": body.model or "kg-factory-stub-v0.1"}
+
+
+# ── M5b (2026-06-28) — canvas-os memory endpoints (NLKE-backed) ─────────
+# These four endpoints are what the M5a hook scripts at
+# scripts/canvas-os-memory/ post to. Closing the contract: the hooks
+# fire-and-forget, these endpoints validate + delegate to NLKE.
+# The bridge module (backend/nlke_bridge.py) handles the singleton
+# init + the SQL connection lifecycle.
+
+@app.get("/api/nlke/memory/healthz")
+async def nlke_memory_healthz():
+    """Cheap health probe. Does not trigger NLKE init."""
+    import nlke_bridge
+    return nlke_bridge.health()
+
+
+@app.post("/api/nlke/memory/store_episode")
+async def nlke_memory_store_episode(body: NLKEMemoryStoreRequest):
+    """Store an episode via NLKE's MemoryStore. Returns the episode id."""
+    import nlke_bridge
+    try:
+        episode_id = nlke_bridge.store_episode(
+            content=body.content,
+            session_id=body.session_id,
+            source=body.source,
+            speaker=body.speaker,
+            metadata=body.metadata,
+        )
+        return {"ok": True, "episode_id": episode_id}
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"store_episode failed: {e}")
+
+
+@app.get("/api/nlke/memory/recent")
+async def nlke_memory_recent(limit: int = 10):
+    """Last N episodes. Used by the M5a SessionStart hook for context injection."""
+    import nlke_bridge
+    try:
+        episodes = nlke_bridge.recent_episodes(limit=limit)
+        return {"episodes": episodes, "count": len(episodes)}
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"recent_episodes failed: {e}")
+
+
+@app.post("/api/nlke/memory/recall")
+async def nlke_memory_recall(body: NLKEMemoryRecallRequest):
+    """Hybrid-search recall (BM25 + NLKE's threshold-gated semantic layer).
+
+    This is the Gap-#2 closure from the claude-mem comparison — NLKE already
+    has hybrid retrieval shipped, we just expose it. ChromaDB is intentionally
+    not adopted; NLKE's depth is sufficient and stays Termux-native.
+    """
+    import nlke_bridge
+    try:
+        hits = nlke_bridge.recall(
+            query=body.query,
+            k=body.k,
+            include_episodes=body.include_episodes,
+        )
+        return {"hits": hits, "count": len(hits)}
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"recall failed: {e}")
+
+
+# ─── coding-expert bridge endpoints (UPGRADE 2 of lazy-coalescing-abelson Cycle 1 amendment) ───
+# Read-only proxy to ~/gemini-KG-RAG-coding-expert/kg_rag.db. Composes the shipped
+# substrate (1220 nodes / 371 deprecated entries) into Atlas's persona-tool surface.
+# Per case study §5.2 + plan §13.9 — the dissolution of UPGRADE 1' (stdio MCP from browser)
+# forced the substrate-honest reframe: composition via kg-factory backend HTTP, not MCP.
+
+@app.get("/api/coding-expert/stats")
+async def coding_expert_stats():
+    """Diagnostic. Mirrors mcp__gemini-kg-rag__kg_stats for verification parity."""
+    import coding_expert_bridge
+    try:
+        return coding_expert_bridge.stats()
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"coding_expert_stats failed: {e}")
+
+
+@app.post("/api/coding-expert/search")
+async def coding_expert_search(body: dict):
+    """LIKE-based name+content search, deprecation-filtered by default.
+
+    Body: {"query": str, "filter_deprecated": bool = True, "limit": int = 10}
+    """
+    import coding_expert_bridge
+    query = body.get("query", "").strip()
+    if not query:
+        raise HTTPException(status_code=400, detail="query is required")
+    try:
+        hits = coding_expert_bridge.search(
+            query=query,
+            filter_deprecated=body.get("filter_deprecated", True),
+            limit=int(body.get("limit", 10)),
+        )
+        return {"hits": hits, "count": len(hits), "query": query}
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"coding_expert_search failed: {e}")
+
+
+@app.post("/api/coding-expert/get_impact")
+async def coding_expert_get_impact(body: dict):
+    """For a given API symbol name, return deprecation status + replacement (if any).
+
+    Body: {"api_name": str}
+    """
+    import coding_expert_bridge
+    api_name = body.get("api_name", "").strip()
+    if not api_name:
+        raise HTTPException(status_code=400, detail="api_name is required")
+    try:
+        return coding_expert_bridge.get_impact(api_name)
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"coding_expert_get_impact failed: {e}")
+
+
+@app.post("/api/coding-expert/find_exemplar")
+async def coding_expert_find_exemplar(body: dict):
+    """Find Exemplar nodes (shipped MVP code blocks) by name match.
+
+    Body: {"mvp_name": str, "limit": int = 5}
+    """
+    import coding_expert_bridge
+    mvp_name = body.get("mvp_name", "").strip()
+    if not mvp_name:
+        raise HTTPException(status_code=400, detail="mvp_name is required")
+    try:
+        hits = coding_expert_bridge.find_exemplar(
+            mvp_name=mvp_name, limit=int(body.get("limit", 5))
+        )
+        return {"exemplars": hits, "count": len(hits)}
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"coding_expert_find_exemplar failed: {e}")
+
+
+# ─── /su bridge endpoints (Cycle 2 Phase 3.1 — substrate-grounded /su lens) ───
+# Read-only parser of ~/.../ARIA-Therapeutic--main/src/{store,components/su}/*.
+# Substrate truth per case-study-cycle-2-2026-06-30.ngf.md §5.0:
+#   ObjectType union = 12 values (lab.ts:25)
+#   LogicBlockType union = 10 values (lab.ts:68)
+#   12 distinct lab type definitions in lab.ts
+#   5 function categories in constants.ts
+#   130 voice commands in voiceHandler.ts
+# All endpoints are GET (read-only). 60s in-memory cache per endpoint.
+
+@app.get("/api/su/object-types")
+async def su_object_types():
+    """The 12 ObjectType values from lab.ts."""
+    import su_bridge
+    try:
+        return su_bridge.object_types()
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+
+
+@app.get("/api/su/logic-block-types")
+async def su_logic_block_types():
+    """The 10 LogicBlockType values from lab.ts."""
+    import su_bridge
+    try:
+        return su_bridge.logic_block_types()
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+
+
+@app.get("/api/su/lab-type-system")
+async def su_lab_type_system():
+    """Full 12-type catalog from lab.ts (types + interfaces)."""
+    import su_bridge
+    try:
+        return su_bridge.lab_type_system()
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+
+
+@app.get("/api/su/function-categories")
+async def su_function_categories():
+    """The 5 named function arrays from constants.ts."""
+    import su_bridge
+    try:
+        return su_bridge.function_categories()
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+
+
+@app.get("/api/su/color-map")
+async def su_color_map():
+    """UI BLOCK_TYPE_COLORS from LogicEditor (with divergence flagged)."""
+    import su_bridge
+    try:
+        return su_bridge.color_map()
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+
+
+@app.get("/api/su/stats")
+async def su_stats():
+    """Diagnostic — voice command count + per-file LOC."""
+    import su_bridge
+    try:
+        return su_bridge.stats()
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=503, detail=str(e))
 
 
 @app.post("/api/chat")
