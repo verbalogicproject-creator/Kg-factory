@@ -1555,6 +1555,82 @@ async def su_stats():
         raise HTTPException(status_code=503, detail=str(e))
 
 
+# ─── /api/devhub/* — Unified Atlas DevHub bridge (Cycle 3 Phase 3.2) ───
+# Read-only queries over collaboration_events for the DevHub sheet's 6 panels
+# (logs / commands / mutations / journeys / outcomes / health). Errors panel
+# stays on existing /api/atlas/* surface (atlas-console transport).
+#
+# Declarum-correct ID scheme declared at Phase 3.2 start: event kinds
+# canvas_os.devhub_query_invoked/returned carry request_id + optional
+# trace_id + parent_event_id for cross-panel joinability.
+
+@app.get("/api/devhub/logs")
+async def devhub_logs(since_id: int = 0, limit: int = 50, level: Optional[str] = None):
+    """Recent canvas_os.log_recorded entries. Optional level filter."""
+    import devhub_bridge
+    try:
+        return devhub_bridge.query_logs(since_id=since_id, limit=limit, level=level)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"devhub_logs failed: {e}")
+
+
+@app.get("/api/devhub/commands")
+async def devhub_commands(since_id: int = 0, limit: int = 50, command_name: Optional[str] = None):
+    """Recent aria_command_dispatched + completed pairs (Cycle 1 Day 2 events)."""
+    import devhub_bridge
+    try:
+        return devhub_bridge.query_commands(since_id=since_id, limit=limit, command_name=command_name)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"devhub_commands failed: {e}")
+
+
+@app.get("/api/devhub/mutations")
+async def devhub_mutations(since_id: int = 0, limit: int = 50):
+    """Recent canvas state changes: node_added, edge_added, lens_switched, etc."""
+    import devhub_bridge
+    try:
+        return devhub_bridge.query_mutations(since_id=since_id, limit=limit)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"devhub_mutations failed: {e}")
+
+
+@app.get("/api/devhub/journeys")
+async def devhub_journeys(since_id: int = 0, limit: int = 30):
+    """Recent canvas_os.journey_classified records (Cycle 3 Phase 3.1 primitive)."""
+    import devhub_bridge
+    try:
+        return devhub_bridge.query_journeys(since_id=since_id, limit=limit)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"devhub_journeys failed: {e}")
+
+
+@app.get("/api/devhub/outcomes")
+async def devhub_outcomes(since_id: int = 0, limit: int = 30):
+    """Recent canvas_os.outcome_derived records (Cycle 3 Phase 3.1 primitive)."""
+    import devhub_bridge
+    try:
+        return devhub_bridge.query_outcomes(since_id=since_id, limit=limit)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"devhub_outcomes failed: {e}")
+
+
+@app.get("/api/devhub/health")
+async def devhub_health():
+    """Aggregate: per-source event counts + last-seen + error indicator."""
+    import devhub_bridge
+    try:
+        return devhub_bridge.query_health()
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"devhub_health failed: {e}")
+
+
+@app.get("/api/devhub/stats")
+async def devhub_stats():
+    """Diagnostic — devhub bridge health probe."""
+    import devhub_bridge
+    return devhub_bridge.stats()
+
+
 @app.post("/api/chat")
 async def send_chat_message(message: ChatMessage):
     """Send chat message from user to Claude"""
