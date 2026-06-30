@@ -149,6 +149,62 @@ class NLKEMemoryRecallRequest(BaseModel):
     include_episodes: bool = True
 
 
+class ClaudeToolsInstallRequest(BaseModel):
+    """M10b (2026-06-30) — install one Claude Code tool into NLKE.
+
+    `kind` is the directory name: skills | agents | commands | hooks.
+    Strict mode (default) refuses to ingest when frontmatter fails
+    kernel KIND validation. session_id is propagated to SAG events so
+    F2 (the cross-event join) works.
+    """
+    kind: str
+    name: str
+    strict: bool = True
+    session_id: Optional[str] = None
+    trace_id: Optional[str] = None
+
+
+class ClaudeToolsRecallRequest(BaseModel):
+    """M10b — recall installed Claude tools by semantic query."""
+    query: str
+    k: int = 10
+    session_id: Optional[str] = None
+    trace_id: Optional[str] = None
+
+
+class NgfExportRequest(BaseModel):
+    """M10e (2026-07-01) — export current canvas as .ngf.md.
+
+    `ngf_content` is the pre-encoded .ngf.md text from canvas-os/src/lib/
+    ngf/codec.ts (canonical encoder). `sidecar` is the matching ui-state
+    sidecar JSON from ui-state-codec.ts. The bridge writes both to disk
+    and ingests provenance into NLKE.
+    """
+    title: str
+    ngf_content: str
+    sidecar: Optional[Dict[str, Any]] = None
+    nodes_count: int = 0
+    edges_count: int = 0
+    session_id: Optional[str] = None
+    trace_id: Optional[str] = None
+
+
+class NgfImportRequest(BaseModel):
+    """M10e — import a .ngf.md path; strict KIND-graph validation; ?force=true override."""
+    path: str
+    force: bool = False
+    session_id: Optional[str] = None
+    trace_id: Optional[str] = None
+
+
+class NgfExportRecallRequest(BaseModel):
+    """M10e — semantic recall over canvas exports."""
+    query: str
+    k: int = 10
+    session_id: Optional[str] = None
+    trace_id: Optional[str] = None
+
+
 class LLMGenerateRequest(BaseModel):
     """Carrier swap M2 (2026-06-28) — canvas-os AtlasCopilot binds here.
 
@@ -1540,6 +1596,382 @@ async def ngf_kernel_get_spec(name: str):
         raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:  # noqa: BLE001
         raise HTTPException(status_code=500, detail=f"ngf_kernel_get_spec failed: {e}")
+
+
+# ─── claude-tools bridge endpoints (M10b 2026-06-30) ───────────────────────────
+# Read + install ~/.claude/{skills,agents,commands,hooks}/*.md as kernel-
+# validated NLKE episodes. The 5th bridge in the series; HTTP-backend-as-
+# proxy composition per Cycle 1 §13.9. Strict-by-default kernel validation
+# (must-have A); NLKE indexing (must-have B); SCD2 supersession (good-have C);
+# provenance metadata (must-have F). Voice flow lives in extended-tools.ts.
+
+@app.get("/api/claude-tools/stats")
+async def claude_tools_stats(agent_id: str = Depends(verify_agent_key)):
+    """Counts per kind. Backs the DevHub Claude Tools panel + persona tools."""
+    import claude_tools_bridge
+    try:
+        return claude_tools_bridge.stats()
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"claude_tools_stats failed: {e}")
+
+
+@app.get("/api/claude-tools/{kind}")
+async def claude_tools_list(kind: str, agent_id: str = Depends(verify_agent_key)):
+    """List tools for one kind. kind ∈ {skills, agents, commands, hooks}."""
+    import claude_tools_bridge
+    try:
+        return claude_tools_bridge.list_tools(kind)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"claude_tools_list failed: {e}")
+
+
+@app.get("/api/claude-tools/{kind}/{name}")
+async def claude_tools_get(kind: str, name: str, agent_id: str = Depends(verify_agent_key)):
+    """Get one tool's content + frontmatter + validation result."""
+    import claude_tools_bridge
+    try:
+        return claude_tools_bridge.get_tool(kind, name)
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"claude_tools_get failed: {e}")
+
+
+@app.post("/api/claude-tools/install")
+async def claude_tools_install(
+    body: ClaudeToolsInstallRequest,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Validate + ingest a Claude tool into NLKE. Emits 3 SAG events
+    (validated_against_kind, optionally superseded, loaded). When strict
+    and validation fails, returns ok=False without ingesting.
+    """
+    import claude_tools_bridge
+    import uuid as _uuid
+    session_id = body.session_id or f"claude-tools-install-{_uuid.uuid4()}"
+    trace_id = body.trace_id or str(_uuid.uuid4())
+    request_id = str(_uuid.uuid4())
+
+    try:
+        # Pre-validate so we can emit the validation event even on strict reject
+        try:
+            tool = claude_tools_bridge.get_tool(body.kind, body.name)
+        except FileNotFoundError as e:
+            raise HTTPException(status_code=404, detail=str(e))
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+
+        val = tool["validation"]
+        val_event = sag.record_event(
+            DATABASE_PATH,
+            kind="canvas_os.claude_tool_validated_against_kind",
+            session_id=session_id,
+            caller_id=agent_id,
+            owner_namespace="canvas_os",
+            trace_id=trace_id,
+            payload={
+                "request_id": request_id,
+                "trace_id": trace_id,
+                "parent_event_id": None,
+                "tool_kind": tool["kind"],
+                "tool_name": tool["name"],
+                "kind_lookup_result": {
+                    "kind_spec_version": val["kind_spec_version"],
+                    "kernel_spec_used": val["kernel_spec_used"],
+                },
+                "validation_passed": bool(val["validation_passed"]),
+                "missing_slots": list(val["missing_slots"]),
+            },
+        )
+
+        result = claude_tools_bridge.install_tool(body.kind, body.name, strict=body.strict)
+        if not result.get("ok"):
+            return {**result, "session_id": session_id, "trace_id": trace_id}
+
+        if result.get("superseded"):
+            sag.record_event(
+                DATABASE_PATH,
+                kind="canvas_os.claude_tool_superseded",
+                session_id=session_id,
+                caller_id=agent_id,
+                owner_namespace="canvas_os",
+                trace_id=trace_id,
+                payload={
+                    "request_id": request_id,
+                    "trace_id": trace_id,
+                    "parent_event_id": val_event.get("id"),
+                    "tool_name": result["tool_name"],
+                    "prior_episode_id": result.get("prior_episode_id") or "",
+                    "new_episode_id": result.get("episode_id") or "",
+                    "diff_summary": f"content_hash changed → {result.get('content_hash')}",
+                },
+            )
+
+        sag.record_event(
+            DATABASE_PATH,
+            kind="canvas_os.claude_tool_loaded",
+            session_id=session_id,
+            caller_id=agent_id,
+            owner_namespace="canvas_os",
+            trace_id=trace_id,
+            payload={
+                "request_id": request_id,
+                "trace_id": trace_id,
+                "parent_event_id": val_event.get("id"),
+                "tool_kind": result["kind"],
+                "tool_name": result["tool_name"],
+                "kind_spec_version": val["kind_spec_version"],
+                "provenance_path": tool["path"],
+                "nlke_episode_id": result.get("episode_id"),
+            },
+        )
+        return {**result, "session_id": session_id, "trace_id": trace_id}
+    except HTTPException:
+        raise
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"claude_tools_install failed: {e}")
+
+
+@app.post("/api/claude-tools/validate")
+async def claude_tools_validate(
+    body: ClaudeToolsInstallRequest,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Dry-run validate. Does not write to NLKE; does not emit loaded event."""
+    import claude_tools_bridge
+    import uuid as _uuid
+    session_id = body.session_id or f"claude-tools-validate-{_uuid.uuid4()}"
+    trace_id = body.trace_id or str(_uuid.uuid4())
+    request_id = str(_uuid.uuid4())
+    try:
+        result = claude_tools_bridge.validate_only(body.kind, body.name)
+        sag.record_event(
+            DATABASE_PATH,
+            kind="canvas_os.claude_tool_validated_against_kind",
+            session_id=session_id,
+            caller_id=agent_id,
+            owner_namespace="canvas_os",
+            trace_id=trace_id,
+            payload={
+                "request_id": request_id,
+                "trace_id": trace_id,
+                "parent_event_id": None,
+                "tool_kind": result["kind"],
+                "tool_name": result["name"],
+                "kind_lookup_result": {
+                    "kind_spec_version": result["validation"]["kind_spec_version"],
+                    "kernel_spec_used": result["validation"]["kernel_spec_used"],
+                },
+                "validation_passed": bool(result["validation"]["validation_passed"]),
+                "missing_slots": list(result["validation"]["missing_slots"]),
+            },
+        )
+        return {**result, "session_id": session_id, "trace_id": trace_id}
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"claude_tools_validate failed: {e}")
+
+
+@app.post("/api/claude-tools/recall")
+async def claude_tools_recall(
+    body: ClaudeToolsRecallRequest,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Recall installed Claude tools by semantic query. Filters NLKE hits to
+    source=claude_tools_install client-side. Emits one recall_invoked event."""
+    import nlke_bridge
+    import uuid as _uuid
+    session_id = body.session_id or f"claude-tools-recall-{_uuid.uuid4()}"
+    trace_id = body.trace_id or str(_uuid.uuid4())
+    request_id = str(_uuid.uuid4())
+    try:
+        all_hits = nlke_bridge.recall(query=body.query, k=max(body.k * 3, 30), include_episodes=True)
+        hits = [h for h in all_hits if h.get("source") == "claude_tools_install"][: body.k]
+        sag.record_event(
+            DATABASE_PATH,
+            kind="canvas_os.claude_tool_recall_invoked",
+            session_id=session_id,
+            caller_id=agent_id,
+            owner_namespace="canvas_os",
+            trace_id=trace_id,
+            payload={
+                "request_id": request_id,
+                "trace_id": trace_id,
+                "parent_event_id": None,
+                "query": body.query,
+                "matches": len(hits),
+                "faithfulness_band": None,
+            },
+        )
+        return {"hits": hits, "count": len(hits), "session_id": session_id, "trace_id": trace_id}
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"claude_tools_recall failed: {e}")
+
+
+# ─── ngf-export bridge endpoints (M10e 2026-07-01 — sister to M10b) ──────────
+# Export canvas → .ngf.md + sidecar; import .ngf.md → kernel-validated canvas
+# state. Same shape as claude_tools_bridge but opposite direction. STRICT
+# KIND-graph validation on import; ?force=true override emits override event.
+
+@app.get("/api/ngf-export/stats")
+async def ngf_export_stats(agent_id: str = Depends(verify_agent_key)):
+    """Counts + total bytes for exports dir."""
+    import ngf_export_bridge
+    try:
+        return ngf_export_bridge.stats()
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"ngf_export_stats failed: {e}")
+
+
+@app.get("/api/ngf-export/list")
+async def ngf_export_list(limit: int = 50, agent_id: str = Depends(verify_agent_key)):
+    """List recent exports with title + sidecar presence."""
+    import ngf_export_bridge
+    try:
+        return ngf_export_bridge.list_exports(limit=limit)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"ngf_export_list failed: {e}")
+
+
+@app.get("/api/ngf-export/{filename}")
+async def ngf_export_read(filename: str, agent_id: str = Depends(verify_agent_key)):
+    """Read one export's content + sidecar + validation."""
+    import ngf_export_bridge
+    try:
+        return ngf_export_bridge.read_export(filename)
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"ngf_export_read failed: {e}")
+
+
+@app.post("/api/ngf-export/canvas")
+async def ngf_export_canvas(
+    body: NgfExportRequest,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Write .ngf.md + optional sidecar; ingest provenance into NLKE.
+    Emits canvas_os.canvas_exported_to_ngf on success."""
+    import ngf_export_bridge
+    import uuid as _uuid
+    session_id = body.session_id or f"ngf-export-{_uuid.uuid4()}"
+    trace_id = body.trace_id or str(_uuid.uuid4())
+    request_id = str(_uuid.uuid4())
+    try:
+        result = ngf_export_bridge.write_export(
+            title=body.title,
+            ngf_content=body.ngf_content,
+            sidecar=body.sidecar,
+            nodes_count=body.nodes_count,
+            edges_count=body.edges_count,
+        )
+        sag.record_event(
+            DATABASE_PATH,
+            kind="canvas_os.canvas_exported_to_ngf",
+            session_id=session_id,
+            caller_id=agent_id,
+            owner_namespace="canvas_os",
+            trace_id=trace_id,
+            payload={
+                "request_id": request_id,
+                "trace_id": trace_id,
+                "parent_event_id": None,
+                "export_path": result["path"],
+                "title": body.title,
+                "nodes_count": body.nodes_count,
+                "edges_count": body.edges_count,
+                "sidecar_emitted": bool(result.get("sidecar_emitted")),
+                "provenance_episode_id": result.get("provenance_episode_id"),
+            },
+        )
+        return {**result, "session_id": session_id, "trace_id": trace_id}
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"ngf_export_canvas failed: {e}")
+
+
+@app.post("/api/ngf-export/import")
+async def ngf_export_import(
+    body: NgfImportRequest,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Read a .ngf.md path; STRICT KIND-graph validation by default.
+    Emits canvas_os.ngf_imported_to_canvas on success; additionally fires
+    canvas_os.ngf_import_force_used when force=true on a failing file."""
+    import ngf_export_bridge
+    import uuid as _uuid
+    session_id = body.session_id or f"ngf-import-{_uuid.uuid4()}"
+    trace_id = body.trace_id or str(_uuid.uuid4())
+    request_id = str(_uuid.uuid4())
+    try:
+        result = ngf_export_bridge.import_ngf(path=body.path, force=body.force)
+        if not result.get("ok"):
+            return {**result, "session_id": session_id, "trace_id": trace_id}
+
+        if result.get("force_used"):
+            sag.record_event(
+                DATABASE_PATH,
+                kind="canvas_os.ngf_import_force_used",
+                session_id=session_id,
+                caller_id=agent_id,
+                owner_namespace="canvas_os",
+                trace_id=trace_id,
+                payload={
+                    "request_id": request_id,
+                    "trace_id": trace_id,
+                    "parent_event_id": None,
+                    "import_path": result["path"],
+                    "missing_slots": list(result["validation"]["missing_slots"]),
+                    "reason": "architect override on KIND-graph validation failure",
+                },
+            )
+
+        sag.record_event(
+            DATABASE_PATH,
+            kind="canvas_os.ngf_imported_to_canvas",
+            session_id=session_id,
+            caller_id=agent_id,
+            owner_namespace="canvas_os",
+            trace_id=trace_id,
+            payload={
+                "request_id": request_id,
+                "trace_id": trace_id,
+                "parent_event_id": None,
+                "import_path": result["path"],
+                "title": None,
+                "nodes_count": 0,
+                "edges_count": 0,
+                "sidecar_loaded": bool(result.get("sidecar_loaded")),
+                "kind_validation_passed": bool(result["validation"]["validation_passed"]),
+                "missing_slots": list(result["validation"]["missing_slots"]),
+            },
+        )
+        return {**result, "session_id": session_id, "trace_id": trace_id}
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"ngf_export_import failed: {e}")
+
+
+@app.post("/api/ngf-export/recall")
+async def ngf_export_recall(
+    body: NgfExportRecallRequest,
+    agent_id: str = Depends(verify_agent_key),
+):
+    """Semantic recall over canvas exports (NLKE domain=canvas-exports)."""
+    import nlke_bridge
+    try:
+        all_hits = nlke_bridge.recall(query=body.query, k=max(body.k * 3, 30), include_episodes=True)
+        hits = [h for h in all_hits if h.get("source") == "canvas_exports"][: body.k]
+        return {"hits": hits, "count": len(hits)}
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"ngf_export_recall failed: {e}")
 
 
 # ─── /su bridge endpoints (Cycle 2 Phase 3.1 — substrate-grounded /su lens) ───
