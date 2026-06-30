@@ -1485,6 +1485,63 @@ async def coding_expert_find_exemplar(body: dict):
         raise HTTPException(status_code=500, detail=f"coding_expert_find_exemplar failed: {e}")
 
 
+# ─── ngf-kernel KIND-library bridge (Cycle 4 Phase 4.2 — 2026-06-30) ──────────
+# Read-only proxy to ~/ngf-kernel/kinds/*.ngf.md. Same HTTP-backend-as-proxy
+# pattern as coding-expert + su + devhub bridges. Per lazy-coalescing-abelson
+# plan §13.9 — composition via kg-factory backend HTTP, not stdio MCP.
+# 40 KIND specs registered as of 2026-06-30 (incl. 9 from Cycle 4).
+
+@app.get("/api/ngf-kernel/stats")
+async def ngf_kernel_stats():
+    """Diagnostic — KIND library scale + root path."""
+    import ngf_kernel_bridge
+    try:
+        return ngf_kernel_bridge.stats()
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"ngf_kernel_stats failed: {e}")
+
+
+@app.get("/api/ngf-kernel/kinds")
+async def ngf_kernel_list_kinds():
+    """List all KINDs in ~/ngf-kernel/kinds/ with brief metadata.
+
+    Returns {source, count, kinds: [{kind_name, title, status, slot_count, written, file}]}.
+    """
+    import ngf_kernel_bridge
+    try:
+        return ngf_kernel_bridge.list_kinds()
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"ngf_kernel_list_kinds failed: {e}")
+
+
+@app.get("/api/ngf-kernel/kinds/{name}")
+async def ngf_kernel_get_kind(name: str):
+    """Raw .ngf.md content for one KIND. Accepts `voice_command` or `KIND-voice_command`."""
+    import ngf_kernel_bridge
+    try:
+        return ngf_kernel_bridge.get_kind(name)
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"ngf_kernel_get_kind failed: {e}")
+
+
+@app.get("/api/ngf-kernel/kinds/{name}/spec")
+async def ngf_kernel_get_spec(name: str):
+    """Parsed frontmatter + slot extraction for one KIND.
+
+    Returns {kind_name, title, written, intent_user, intent_ai, edges,
+    slot_count, kind_contract, all_slots}.
+    """
+    import ngf_kernel_bridge
+    try:
+        return ngf_kernel_bridge.get_spec(name)
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"ngf_kernel_get_spec failed: {e}")
+
+
 # ─── /su bridge endpoints (Cycle 2 Phase 3.1 — substrate-grounded /su lens) ───
 # Read-only parser of ~/.../ARIA-Therapeutic--main/src/{store,components/su}/*.
 # Substrate truth per case-study-cycle-2-2026-06-30.ngf.md §5.0:
